@@ -26,6 +26,7 @@ import {
   IndianRupee,
   Info,
   LogOut,
+  Palette,
   SearchX,
   Share2,
   ShoppingBasket,
@@ -36,6 +37,8 @@ import GroupSection from "@/components/GroupSection";
 import Loading from "@/components/Loading";
 import ItemForm, { type ItemFormValues } from "@/components/ItemForm";
 import ItemRow from "@/components/ItemRow";
+import ListPdfButton from "@/components/ListPdfButton";
+import ListStylePanel, { type ListStyle } from "@/components/ListStylePanel";
 import ListChat from "@/components/ListChat";
 import ViewersButton from "@/components/ViewersButton";
 import OfflineListView from "@/components/OfflineListView";
@@ -46,11 +49,13 @@ import SavedItemPicker from "@/components/SavedItemPicker";
 import SharePanel from "@/components/SharePanel";
 import StatusBadge from "@/components/StatusBadge";
 import { useChannel } from "@/hooks/useChannel";
+import { useListBackground } from "@/hooks/useListBackground";
 import { useOnline } from "@/hooks/useOnline";
 import { usePresence } from "@/hooks/usePresence";
 import { useSavedItems } from "@/hooks/useSavedItems";
 import { ApiError, apiFetch } from "@/lib/apiClient";
 import { EVENTS, folderChannel } from "@/lib/channels";
+import { getListBackground, getListFont } from "@/lib/constants";
 import { formatRupees } from "@/lib/format";
 import { useOfflineVersion } from "@/hooks/useOfflineVersion";
 import {
@@ -126,11 +131,14 @@ export default function FolderView() {
   const instantCard = instantCopy ? getCachedFolder(id) : null;
   const instantFolder = instantCopy && instantCard ? { ...instantCard, name: instantCopy.name, status: instantCopy.status } : null;
   const folder = loadedFolder ?? instantFolder;
+  // The owner's background fills the page while this list is open.
+  useListBackground(folder?.background);
   // Who has this list open (viewers pill + chat); starts once the list loaded.
   const presence = usePresence(`/api/folders/${id}`, false, state === "ready");
   const [error, setError] = useState("");
   const [showPicker, setShowPicker] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [showStyle, setShowStyle] = useState(false);
   // A saved item loaded into the add form by "Edit & add". `key` remounts the form with it.
   const [prefill, setPrefill] = useState<{ key: number; item: SavedItemDTO } | null>(null);
   // Banner for things other people did (folder deleted, access removed).
@@ -229,7 +237,11 @@ export default function FolderView() {
       [EVENTS.folderUpdated]: (data) => {
         const { folder: f } = data as { folder: FolderDTO };
         // Keep my permissions; only the folder's own fields changed.
-        setFolder((prev) => (prev ? { ...prev, name: f.name, status: f.status, updatedAt: f.updatedAt } : prev));
+        setFolder((prev) =>
+          prev
+            ? { ...prev, name: f.name, status: f.status, background: f.background, font: f.font, updatedAt: f.updatedAt }
+            : prev
+        );
       },
       [EVENTS.folderDeleted]: () => leaveWithNotice("This list was deleted by its owner."),
       // Someone's permissions changed or they were removed: re-check mine.
@@ -328,10 +340,10 @@ export default function FolderView() {
   // Group is left out: it belongs to this list.
   const saveToProfile = (item: OfflineItemFields) =>
     run(async () => {
-      const { name, category, price, priceUnit, quantity, description } = item;
+      const { name, category, price, priceUnit, quantity, description, url } = item;
       await apiFetch("/api/saved-items", {
         method: "POST",
-        body: JSON.stringify({ name, category, price, priceUnit, quantity, description }),
+        body: JSON.stringify({ name, category, price, priceUnit, quantity, description, url: url ?? null }),
       });
       await refreshSaved();
     });
@@ -355,6 +367,7 @@ export default function FolderView() {
       priceUnit: saved.priceUnit,
       quantity: saved.quantity,
       description: saved.description,
+      url: saved.url,
       group,
     });
 
@@ -396,6 +409,16 @@ export default function FolderView() {
     requestSyncNow();
   }
 
+  // Owner only. Shows at once; put back if the server says no.
+  async function changeStyle(changes: Partial<ListStyle>) {
+    const before = folder && { background: folder.background, font: folder.font };
+    setFolder((prev) => (prev ? { ...prev, ...changes } : prev));
+    const ok = await run(async () => {
+      await apiFetch(`/api/folders/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(changes) });
+    });
+    if (!ok && before) setFolder((prev) => (prev ? { ...prev, ...before } : prev));
+  }
+
   // A shared user removes their own access ("Leave list").
   async function leaveFolder() {
     if (!confirm(`Leave "${folder?.name}"? It will disappear from your "Shared with me".`)) return;
@@ -412,7 +435,7 @@ export default function FolderView() {
 
   return (
     // Bottom padding keeps the last card clear of the chat button.
-    <div className="pb-20">
+    <div className={`pb-20 ${getListFont(folder.font).className}`}>
       <Link href="/" className="link group text-sm">
         <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-1" aria-hidden />
         All lists
@@ -434,6 +457,13 @@ export default function FolderView() {
               canEdit={folder.canEdit}
               onSynced={refetch}
             />
+          )}
+          <ListPdfButton name={folder.name} status={folder.status} font={folder.font} items={shown} />
+          {folder.canManage && !showStyle && (
+            <button onClick={() => setShowStyle(true)} className="btn-secondary text-sm" title="List style">
+              <Palette className="icon-nudge" aria-hidden />
+              <span className="sr-only">List style</span>
+            </button>
           )}
           {folder.canManage && !showShare && (
             <button onClick={() => setShowShare(true)} className="btn-secondary text-sm" title="Share">
@@ -463,6 +493,14 @@ export default function FolderView() {
       </div>
 
       {showShare && <SharePanel folderId={folder.id} onClose={() => setShowShare(false)} />}
+      {showStyle && folder.canManage && (
+        <ListStylePanel
+          value={{ background: getListBackground(folder.background).value, font: getListFont(folder.font).value }}
+          onChange={(changes) => void changeStyle(changes)}
+          onClose={() => setShowStyle(false)}
+          disabled={!online}
+        />
+      )}
 
       {folder.canEdit && (
         <>

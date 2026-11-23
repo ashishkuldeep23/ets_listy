@@ -19,11 +19,15 @@ export const LIMITS = {
 
   FOLDER_NAME_MAX: 60,
   FOLDERS_PER_USER: 200,
+  /** Lists one user can pin to the top of their home page. */
+  PINS_PER_USER: 50,
 
   ITEM_NAME_MAX: 100,
   ITEM_CATEGORY_MAX: 40,
   ITEM_DESCRIPTION_MAX: 500,
   ITEM_GROUP_MAX: 40,
+  /** A link on an item (e.g. someone's work to share). */
+  ITEM_URL_MAX: 2000,
   ITEM_PRICE_MAX: 10_000_000, // rupees
   ITEM_PRICE_UNIT_MAX: 20, // "kg", "piece", "500 g"…
   ITEM_QUANTITY_MAX: 100_000,

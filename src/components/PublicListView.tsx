@@ -13,14 +13,17 @@ import { CircleDashed, Eye, IndianRupee, LogIn, ShoppingBasket, Unlink, UserPlus
 import ErrorText from "@/components/ErrorText";
 import GroupSection from "@/components/GroupSection";
 import ItemRow from "@/components/ItemRow";
+import ListPdfButton from "@/components/ListPdfButton";
 import ListChat from "@/components/ListChat";
 import ViewersButton from "@/components/ViewersButton";
 import Loading from "@/components/Loading";
 import ProgressBar from "@/components/ProgressBar";
 import SaveOfflineButton from "@/components/SaveOfflineButton";
 import StatusBadge from "@/components/StatusBadge";
+import { useListBackground } from "@/hooks/useListBackground";
 import { usePresence } from "@/hooks/usePresence";
 import { ApiError, apiFetch } from "@/lib/apiClient";
+import { getListFont } from "@/lib/constants";
 import { formatRupees } from "@/lib/format";
 import { computeTotals, groupItems } from "@/lib/totals";
 import type { ItemDTO, PublicShareResponse } from "@/types";
@@ -37,6 +40,8 @@ export default function PublicListView({ token }: { token: string }) {
   const [pending, setPending] = useState<string[]>([]);
   const base = `/api/share/${encodeURIComponent(token)}`;
   const presence = usePresence(base, true, data !== null && !error);
+  // Shared lists look the way their owner styled them.
+  useListBackground(data?.list.background);
 
   const load = useCallback(
     () =>
@@ -129,7 +134,7 @@ export default function PublicListView({ token }: { token: string }) {
 
   return (
     // Bottom padding keeps the last card clear of the chat button.
-    <div className="pb-20">
+    <div className={`pb-20 ${getListFont(list.font).className}`}>
       {/* Phones: message on top, buttons full width below. sm+: one row. */}
       <div className="card mb-6 flex animate-fade-up flex-col gap-3 border-accent/40 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -163,6 +168,7 @@ export default function PublicListView({ token }: { token: string }) {
         <StatusBadge status={list.status} />
         <div className="ml-auto flex gap-2">
           <ViewersButton people={presence.people} />
+          <ListPdfButton name={list.name} status={list.status} font={list.font} items={items} />
           <SaveOfflineButton
             path={`/share/${token}`}
             name={list.name}

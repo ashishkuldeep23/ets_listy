@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Bookmark, BookmarkX, ChevronRight, KeyRound, Lock, Mail, Pencil, Search, Tag, Trash2, Users, X } from "lucide-react";
+import { Bookmark, BookmarkX, ChevronRight, ExternalLink, KeyRound, Lock, Mail, Pencil, Search, Tag, Trash2, Users, X } from "lucide-react";
 import Avatar from "@/components/Avatar";
 import ErrorText from "@/components/ErrorText";
 import ItemForm, { type ItemFormValues } from "@/components/ItemForm";
@@ -23,8 +23,8 @@ import { lineTotal } from "@/lib/totals";
 import type { FolderListResponse, FolderSummaryDTO, PasswordStatus, SavedItemDTO, SessionUser } from "@/types";
 
 /** Saved items have no group, so send only their own fields. */
-function toSavedBody({ name, category, price, priceUnit, quantity, description }: ItemFormValues) {
-  return JSON.stringify({ name, category, price, priceUnit, quantity, description });
+function toSavedBody({ name, category, price, priceUnit, quantity, description, url }: ItemFormValues) {
+  return JSON.stringify({ name, category, price, priceUnit, quantity, description, url });
 }
 
 export default function ProfileView() {
@@ -247,6 +247,12 @@ function SavedItemRow({
           )}
         </div>
         {item.description && <p className="mt-1 text-sm wrap-break-word text-muted">{item.description}</p>}
+        {item.url && (
+          <a href={item.url} target="_blank" rel="noopener noreferrer" className="link mt-1 max-w-full text-sm">
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">{item.url.replace(/^https?:\/\//, "")}</span>
+          </a>
+        )}
       </div>
       <div className="flex shrink-0 gap-3 text-sm">
         <button onClick={() => setEditing(true)} className="link" title="Edit">

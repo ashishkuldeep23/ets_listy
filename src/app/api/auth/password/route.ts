@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { hashPassword, requireUser, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { isDemoEmail } from "@/lib/demo";
 import { isGoogleOnly } from "@/lib/google";
 import { jsonError, readJson, serverError, tooManyRequests } from "@/lib/http";
 import { rateLimit } from "@/lib/rateLimit";
@@ -19,7 +20,10 @@ export async function GET(request: Request): Promise<Response> {
 
     const stored = await User.findById(user.id).select("+passwordHash").lean();
     if (!stored) return jsonError("Please log in", 401);
-    const status: PasswordStatus = { allowed: !isGoogleOnly(), hasPassword: Boolean(stored.passwordHash) };
+    const status: PasswordStatus = {
+      allowed: !isGoogleOnly() && !isDemoEmail(user.email),
+      hasPassword: Boolean(stored.passwordHash),
+    };
     return Response.json(status);
   } catch (err) {
     return serverError(err);
@@ -33,6 +37,8 @@ export async function POST(request: Request): Promise<Response> {
     if (user instanceof Response) return user;
     // Password login is refused in this mode, so a password here could never be used.
     if (isGoogleOnly()) return jsonError("Passwords are turned off: please log in with Google", 403);
+    // Shared by everyone: a password would also log every other demo visitor out.
+    if (isDemoEmail(user.email)) return jsonError("The demo account can't have a password", 403);
 
     // By user, not IP: this stops guessing the current password from a stolen session.
     const limit = rateLimit(`password:${user.id}`);

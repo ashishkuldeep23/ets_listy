@@ -28,7 +28,10 @@ const MAX_PROBLEMS = 20;
 export type OfflineItemFields = Pick<
   ItemDTO,
   "name" | "category" | "price" | "priceUnit" | "quantity" | "description" | "group"
->;
+> & {
+  /** Optional: copies saved before items had links have none. */
+  url?: string | null;
+};
 
 export interface OfflineTick {
   done: boolean;
@@ -106,6 +109,7 @@ const isFields = (v: unknown): v is OfflineItemFields =>
   isNullable(v.priceUnit, "string") &&
   isNullable(v.quantity, "number") &&
   isNullable(v.description, "string") &&
+  (v.url === undefined || isNullable(v.url, "string")) &&
   isNullable(v.group, "string");
 
 const isTick = (v: unknown): v is OfflineTick =>
@@ -181,6 +185,7 @@ export function parseOfflineList(raw: string | null): OfflineList | null {
 const withFields = (item: ItemDTO, fields: OfflineItemFields): ItemDTO => ({
   ...item,
   ...fields,
+  url: fields.url ?? null,
   // Same rule as the server: a unit without a price means nothing.
   priceUnit: fields.price === null ? null : fields.priceUnit,
 });
@@ -323,6 +328,7 @@ export function addOfflineItem(
       id: LOCAL_ITEM_PREFIX + randomId(),
       folderId: list.items[0]?.folderId ?? "",
       ...fields,
+      url: fields.url ?? null,
       done: false,
       doneBy: null,
       doneAt: null,
@@ -407,13 +413,14 @@ export function setOfflineTick(path: string, itemId: string, tick: OfflineTick, 
 }
 
 /** Only an item's own fields, from an item or the item form (drops e.g. "save to my profile"). */
-export const itemFields = ({ name, category, price, priceUnit, quantity, description, group }: OfflineItemFields): OfflineItemFields => ({
+export const itemFields = ({ name, category, price, priceUnit, quantity, description, url, group }: OfflineItemFields): OfflineItemFields => ({
   name: name.trim(),
   category,
   price,
   priceUnit,
   quantity,
   description,
+  url: url ?? null,
   group,
 });
 

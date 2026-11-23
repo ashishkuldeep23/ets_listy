@@ -26,6 +26,56 @@ export function getStatus(value: unknown): FolderStatusInfo {
   return FOLDER_STATUSES.find((s) => s.value === value) ?? FOLDER_STATUSES[0];
 }
 
+/* ---------- list style ---------- */
+
+// How a list looks, chosen by its owner and seen by everyone it is shared with.
+// Add a choice here only (plus its token in globals.css): schema, validators and
+// the style picker all read from these lists. `className` = theme-token classes.
+
+/** Background of the list's page and its home card (screen only: the PDF stays white). */
+export const LIST_BACKGROUNDS = [
+  { value: "default", label: "Default", className: "" },
+  { value: "ocean", label: "Ocean", className: "bg-list-ocean" },
+  { value: "forest", label: "Forest", className: "bg-list-forest" },
+  { value: "plum", label: "Plum", className: "bg-list-plum" },
+  { value: "rust", label: "Rust", className: "bg-list-rust" },
+  { value: "rose", label: "Rose", className: "bg-list-rose" },
+  { value: "slate", label: "Slate", className: "bg-list-slate" },
+] as const;
+
+/** Font of the list (page, home card and PDF). The font files are set up in app/layout.tsx. */
+export const LIST_FONTS = [
+  { value: "default", label: "Default", className: "" },
+  { value: "serif", label: "Serif", className: "font-list-serif" },
+  { value: "rounded", label: "Rounded", className: "font-list-rounded" },
+  { value: "elegant", label: "Elegant", className: "font-list-elegant" },
+  { value: "handwritten", label: "Handwritten", className: "font-list-handwritten" },
+  { value: "mono", label: "Typewriter", className: "font-list-mono" },
+] as const;
+
+export type ListBackground = (typeof LIST_BACKGROUNDS)[number]["value"];
+export type ListFont = (typeof LIST_FONTS)[number]["value"];
+export type ListBackgroundInfo = (typeof LIST_BACKGROUNDS)[number];
+export type ListFontInfo = (typeof LIST_FONTS)[number];
+
+export const LIST_BACKGROUND_VALUES: readonly ListBackground[] = LIST_BACKGROUNDS.map((b) => b.value);
+export const LIST_FONT_VALUES: readonly ListFont[] = LIST_FONTS.map((f) => f.value);
+
+export function isListBackground(value: unknown): value is ListBackground {
+  return typeof value === "string" && (LIST_BACKGROUND_VALUES as readonly string[]).includes(value);
+}
+export function isListFont(value: unknown): value is ListFont {
+  return typeof value === "string" && (LIST_FONT_VALUES as readonly string[]).includes(value);
+}
+
+/** Looks up a background, falling back to the default for unknown / missing ones (old lists, old cached cards). */
+export function getListBackground(value: unknown): ListBackgroundInfo {
+  return LIST_BACKGROUNDS.find((b) => b.value === value) ?? LIST_BACKGROUNDS[0];
+}
+export function getListFont(value: unknown): ListFontInfo {
+  return LIST_FONTS.find((f) => f.value === value) ?? LIST_FONTS[0];
+}
+
 /* ---------- list chat ---------- */
 
 /** Chat opens only when at least this many people have the list open. */

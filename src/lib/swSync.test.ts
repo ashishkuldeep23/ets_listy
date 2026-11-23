@@ -79,6 +79,7 @@ const item = (id: string, extra: Partial<ItemDTO> = {}): ItemDTO => ({
   priceUnit: null,
   quantity: null,
   description: null,
+  url: null,
   group: null,
   done: false,
   doneBy: null,

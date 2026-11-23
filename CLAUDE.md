@@ -63,6 +63,10 @@ Sessions: the JWT carries `User.sessionVersion`; raising it ends all older sessi
 (password change, Google taking over an account). `requireUser` also drops the
 cookie of an ended session, because `proxy.ts` checks only the signature.
 
+Demo login: `DEMO_LOGIN_EMAIL` turns on "Try the demo account" (`POST /api/auth/demo`, `lib/demo.ts`):
+the server logs into one shared, password-less account (`User.demo: true`) and never takes over a
+real account with that email. Its name and password can't be changed; Google can't claim it.
+
 Rate limits are per IP on guest and login routes, and in India one IP can be a
 whole mobile network or college: leave room for that. Login counts failures only.
 
@@ -83,8 +87,10 @@ src/
     api/auth/google/route.ts, google/callback/route.ts # Google login (state cookie, then session)
     api/auth/password/route.ts # GET status, POST { newPassword, currentPassword? } (logged in; off when Google-only)
     api/folders/route.ts     # GET ?scope=mine|shared&status= (+ counts, perms, progress, my reminder), POST create
-    api/folders/[id]/route.ts # GET (+ canCheck/canEdit/canManage), PATCH, DELETE (+ its items)
+    api/folders/[id]/route.ts # GET (+ canCheck/canEdit/canManage), PATCH { name?, status?, background?, font? } (canManage), DELETE (+ its items, pins)
     api/folders/[id]/reminder/route.ts           # GET, PUT { remindAt }, DELETE: MY reminder (any member)
+    api/folders/[id]/pin/route.ts                # PUT / DELETE: pin for ME (any member; User.pinnedFolders, cap PINS_PER_USER)
+    api/auth/demo/route.ts                       # POST: log into the shared demo account (off unless DEMO_LOGIN_EMAIL)
     api/push/subscription/route.ts               # POST, DELETE { endpoint }: this device's notifications
     api/cron/reminders/route.ts                  # GET: sends due reminders (Bearer CRON_SECRET, not a user)
     api/folders/[id]/items/route.ts              # GET items + counts, POST (canEdit)
@@ -124,6 +130,9 @@ src/
                              #   offline: cached cards, new lists, rename/status/delete queued, ?list= opens a copy in place
     FolderView.tsx           # folder page body
     StatusBadge.tsx          # folder status label + icon (STATUS_ICONS, one per status)
+    ListStylePanel.tsx       # owner: pick a list's background + font (LIST_BACKGROUNDS / LIST_FONTS in lib/constants.ts)
+    ListPdfButton.tsx        # "PDF": prints a table layout of the list (.print-area, @media print in globals.css) → Save as PDF;
+                             #   keeps the list's font, never its background
     ErrorText.tsx            # red error line with alert icon (use for every error message)
     PasswordInput.tsx        # password input with show/hide eye button (use for every password field)
     Loading.tsx              # spinner + "Loading…"
@@ -151,6 +160,7 @@ src/
     useChannel.ts            # subscribe to a Pusher channel while mounted (+ refetch after reconnect)
     useMe.ts                 # current user (fetched per mount, no cache)
     usePresence.ts           # heartbeat + who has a list open, shared by ViewersButton and ListChat
+    useListBackground.ts     # data-list-bg on <body> while a styled list is open (colours in globals.css)
     useOnline.ts             # navigator.onLine as a hook (a hint only; a failed fetch also means offline)
     useOfflineVersion.ts     # re-render when offline data in localStorage changes (-1 on the server)
   lib/
@@ -166,7 +176,8 @@ src/
     access.ts      # getFolderAccess() (one folder) + sharedWithUser() (bulk): the ONLY permission logic
     shares.ts      # listShares(), getShareLink(), serializeShareLink() for the owner view;
                    #   getPublicShare(): the ONLY data guests can read
-    constants.ts   # FOLDER_STATUSES: add new statuses here only
+    constants.ts   # FOLDER_STATUSES: add new statuses here only; LIST_BACKGROUNDS / LIST_FONTS (fonts loaded in app/layout.tsx)
+    demo.ts        # getDemoAccount(), isDemoEmail(), findOrCreateDemoUser()
     apiClient.ts   # apiFetch<T>() + ApiError: browser fetch wrapper, use for all UI calls
     items.ts       # toItemUpdate() (null → $unset), countItems(), countItemsByFolder()
     format.ts      # formatRupees()

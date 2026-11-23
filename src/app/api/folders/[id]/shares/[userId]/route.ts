@@ -5,6 +5,7 @@ import { getShareLink, listShares } from "@/lib/shares";
 import { validateSharePermissions } from "@/lib/validators";
 import { jsonError, readJson, serverError } from "@/lib/http";
 import { Share, mergePermissions } from "@/models/Share";
+import { User } from "@/models/User";
 import { publishFolderAccess, publishFolderEvent } from "@/lib/realtime";
 import { EVENTS } from "@/lib/channels";
 import type { ShareListResponse } from "@/types";
@@ -65,6 +66,8 @@ export async function DELETE(request: Request, ctx: Ctx): Promise<Response> {
     if (!mongoose.isValidObjectId(userId)) return jsonError(NOT_FOUND, 404);
     const { deletedCount } = await Share.deleteOne({ folder: access.folder._id, sharedWith: userId });
     if (deletedCount === 0) return jsonError(NOT_FOUND, 404);
+    // They can't see it any more, so their pin of it goes too.
+    await User.updateOne({ _id: userId }, { $pull: { pinnedFolders: access.folder._id } });
     await publishFolderEvent(id, EVENTS.accessChanged, { userId });
     await publishFolderAccess(userId, id, true);
     return new Response(null, { status: 204 });

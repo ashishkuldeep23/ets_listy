@@ -16,6 +16,8 @@
 // go out in the background, so the page never waits for the server.
 // "Keep all lists offline" (on by default, lib/offlineAuto.ts) keeps a copy
 // of every list, so all of them open offline.
+// Pins are mine only (any list I can see): pinned cards come first, and the
+// "Pinned" chip (?status=pinned) shows just them. Pinning needs the server.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -33,6 +35,7 @@ import {
   ListPlus,
   PartyPopper,
   Pencil,
+  Pin,
   SquareCheck,
   Trash2,
   Users,
@@ -48,7 +51,14 @@ import { useOfflineVersion } from "@/hooks/useOfflineVersion";
 import { useOnline } from "@/hooks/useOnline";
 import { ApiError, apiFetch } from "@/lib/apiClient";
 import { EVENTS, userChannel } from "@/lib/channels";
-import { FOLDER_STATUSES, STATUS_VALUES, isFolderStatus, type FolderStatus } from "@/lib/constants";
+import {
+  FOLDER_STATUSES,
+  STATUS_VALUES,
+  getListBackground,
+  getListFont,
+  isFolderStatus,
+  type FolderStatus,
+} from "@/lib/constants";
 import { isAutoSaveOn, setAutoSave } from "@/lib/offlineAuto";
 import { getFolderChanges, queueFolderChange, withFolderChange } from "@/lib/offlineFolders";
 import { getCachedFolders, saveCachedFolders } from "@/lib/offlineHome";
@@ -77,7 +87,9 @@ import type {
   ReminderDTO,
 } from "@/types";
 
-type Filter = FolderStatus | "all";
+/** A status, every list, or only the ones I pinned. */
+type Filter = FolderStatus | "all" | "pinned";
+type Counts = FolderCounts & { pinned: number };
 
 const RETRY_MS = 10_000;
 
@@ -130,9 +142,12 @@ function serverCard(folder: FolderSummaryDTO, offline: boolean): Card {
   };
 }
 
-function countByStatus(folders: FolderSummaryDTO[]): FolderCounts {
-  const counts = Object.fromEntries([...STATUS_VALUES, "all"].map((s) => [s, 0])) as FolderCounts;
-  for (const f of folders) counts[f.status] += 1;
+function countByStatus(folders: FolderSummaryDTO[]): Counts {
+  const counts = { ...(Object.fromEntries([...STATUS_VALUES, "all"].map((s) => [s, 0])) as FolderCounts), pinned: 0 };
+  for (const f of folders) {
+    counts[f.status] += 1;
+    if (f.pinned) counts.pinned += 1;
+  }
   counts.all = folders.length;
   return counts;
 }
@@ -152,7 +167,7 @@ export default function FolderList() {
   const offlineVersion = useOfflineVersion();
   // Ignore unknown values in the URL instead of showing an error.
   const rawStatus = searchParams.get("status");
-  const filter: Filter = isFolderStatus(rawStatus) ? rawStatus : "all";
+  const filter: Filter = isFolderStatus(rawStatus) || rawStatus === "pinned" ? rawStatus : "all";
   const tab: FolderScope = searchParams.get("tab") === "shared" ? "shared" : "mine";
   // A list opened in place (offline copy, or a list made offline).
   const openPath = searchParams.get("list");
@@ -293,7 +308,10 @@ export default function FolderList() {
       .map((f) => serverCard(withFolderChange(f, folderChanges[f.id]), offline)),
   ];
   const autoOn = offlineVersion >= 0 && isAutoSaveOn();
-  const visible = filter === "all" ? cards : cards.filter((c) => c.folder.status === filter);
+  const filtered =
+    filter === "all" ? cards : cards.filter((c) => (filter === "pinned" ? c.folder.pinned : c.folder.status === filter));
+  // Pinned first; otherwise the server's order (newest first). sort() is stable, so that order holds inside each part.
+  const visible = [...filtered].sort((a, b) => Number(b.folder.pinned === true) - Number(a.folder.pinned === true));
   // Counted from the cards (every folder in this tab), so queued changes count at once.
   const counts = serverFolders || localLists.length > 0 ? countByStatus(cards.map((c) => c.folder)) : null;
 
@@ -325,6 +343,23 @@ export default function FolderList() {
             : prev.folders.filter((f) => f.id !== id),
         }
     );
+  }
+
+  function setCardPinned(id: string, pinned: boolean) {
+    setData((prev) => prev && { ...prev, folders: prev.folders.map((f) => (f.id === id ? { ...f, pinned } : f)) });
+  }
+
+  // Shows at once; put back if the server says no.
+  async function togglePin(folder: FolderSummaryDTO) {
+    const pinned = !folder.pinned;
+    setError("");
+    setCardPinned(folder.id, pinned);
+    try {
+      await apiFetch(`/api/folders/${encodeURIComponent(folder.id)}/pin`, { method: pinned ? "PUT" : "DELETE" });
+    } catch (err) {
+      setCardPinned(folder.id, !pinned);
+      setError(err instanceof ApiError ? err.message : "Couldn't reach the server. Please try again.");
+    }
   }
 
   // So the card still shows it if a filter hides and brings it back before the next reload.
@@ -373,7 +408,11 @@ export default function FolderList() {
     return <OfflineListView path={openPath} onBack={() => setParam("list", null)} />;
   }
 
-  const chips: { value: Filter; label: string }[] = [{ value: "all", label: "All" }, ...FOLDER_STATUSES];
+  const chips: { value: Filter; label: string }[] = [
+    { value: "all", label: "All" },
+    { value: "pinned", label: "Pinned" },
+    ...FOLDER_STATUSES,
+  ];
 
   const tabs: { value: FolderScope; label: string; icon: LucideIcon }[] = [
     { value: "mine", label: "My lists", icon: LayoutList },
@@ -447,6 +486,7 @@ export default function FolderList() {
                 active ? "border-accent bg-accent/10 text-accent" : "border-border text-muted hover:text-fg"
               }`}
             >
+              {chip.value === "pinned" && <Pin className="mr-1 inline size-3.5 -translate-y-px" aria-hidden />}
               {chip.label}
               {counts && <span className="ml-1.5 opacity-70">{counts[chip.value] ?? 0}</span>}
             </button>
@@ -479,7 +519,9 @@ export default function FolderList() {
             <Inbox className="size-10 animate-float text-accent/70" aria-hidden />
           )}
           <p>
-            {filter !== "all"
+            {filter === "pinned"
+              ? "No pinned lists. Tap the pin on a list to keep it here and at the top."
+              : filter !== "all"
               ? "No lists with this status."
               : tab === "mine"
                 ? "No lists yet. Create your first one above."
@@ -496,6 +538,8 @@ export default function FolderList() {
             onUpdate={(changes) => updateFolder(card, changes)}
             onDelete={() => deleteFolder(card)}
             onReminder={(reminder) => setCardReminder(card.folder.id, reminder)}
+            // Pins live on the server: not for lists made offline, or while offline.
+            onPin={card.local || offline ? undefined : () => void togglePin(card.folder)}
             // Offline (or not on the server yet): open the saved copy here; nothing to open without one.
             open={offline || card.local ? (card.offlinePath ? () => setParam("list", card.offlinePath) : null) : undefined}
             local={card.local !== null}
@@ -513,6 +557,8 @@ interface FolderCardProps {
   onUpdate: (changes: Partial<Pick<FolderDTO, "name" | "status">>) => Promise<boolean>;
   onDelete: () => void;
   onReminder: (reminder: ReminderDTO | null) => void;
+  /** Pins / unpins it for me. Left out: no pin button. */
+  onPin?: () => void;
   /** Left out: a link to the list's page. A function: opens the offline copy here. null: can't be opened offline. */
   open?: (() => void) | null;
   /** Made offline and not on the server yet. */
@@ -521,7 +567,7 @@ interface FolderCardProps {
   syncError?: string | null;
 }
 
-function FolderCard({ folder, onUpdate, onDelete, onReminder, open, local = false, offline = false, syncError = null }: FolderCardProps) {
+function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local = false, offline = false, syncError = null }: FolderCardProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(folder.name);
 
@@ -529,7 +575,7 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, open, local = fals
   const title = (
     <>
       <ClipboardList className="size-5 shrink-0 text-primary transition-transform duration-200 group-hover:-rotate-6" aria-hidden />
-      <span className="min-w-0">{folder.name}</span>
+      <span className={`min-w-0 ${getListFont(folder.font).className}`}>{folder.name}</span>
     </>
   );
 
@@ -540,7 +586,10 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, open, local = fals
   }
 
   return (
-    <li className="card flex animate-fade-up flex-col gap-3 transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/40">
+    // The list's own background and font, as set by its owner.
+    <li
+      className={`card flex animate-fade-up flex-col gap-3 transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/40 ${getListBackground(folder.background).className}`}
+    >
       {editing ? (
         <form onSubmit={save} className="flex gap-2">
           <input
@@ -583,7 +632,32 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, open, local = fals
               <span className="min-w-0">{folder.name}</span>
             </span>
           )}
-          <StatusBadge status={folder.status} />
+          <div className="flex shrink-0 items-center gap-2">
+            {onPin ? (
+              <button
+                onClick={onPin}
+                className={`link ${folder.pinned ? "text-primary hover:text-primary-hover" : "text-muted"}`}
+                title={folder.pinned ? "Unpin" : "Pin to top"}
+                aria-pressed={folder.pinned === true}
+              >
+                {folder.pinned ? (
+                  <Pin className="size-4 animate-pop fill-primary" aria-hidden />
+                ) : (
+                  <Pin className="icon-nudge" aria-hidden />
+                )}
+                <span className="sr-only">{folder.pinned ? "Unpin" : "Pin to top"}</span>
+              </button>
+            ) : (
+              // Offline: still show that it's pinned, just not as a button.
+              folder.pinned && (
+                <span title="Pinned" className="text-primary">
+                  <Pin className="size-4 fill-primary" aria-hidden />
+                  <span className="sr-only">Pinned</span>
+                </span>
+              )
+            )}
+            <StatusBadge status={folder.status} />
+          </div>
         </div>
       )}
 

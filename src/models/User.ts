@@ -1,4 +1,4 @@
-import mongoose, { type Model } from "mongoose";
+import mongoose, { type Model, type Types } from "mongoose";
 import { LIMITS } from "@/lib/limits";
 
 export interface IUser {
@@ -10,6 +10,10 @@ export interface IUser {
   googleId?: string;
   /** Raised to end all older sessions (password changed, Google took over the account). Missing = 0. */
   sessionVersion?: number;
+  /** The shared "Try the demo" account (lib/demo.ts). Only such an account can be entered with one click. */
+  demo?: boolean;
+  /** Lists I pinned (mine or shared with me). Missing = none. Private to me. */
+  pinnedFolders?: Types.ObjectId[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,6 +28,8 @@ const userSchema = new mongoose.Schema<IUser>(
     // Sparse: many accounts have none, and they mustn't clash with each other.
     googleId: { type: String, unique: true, sparse: true, select: false },
     sessionVersion: { type: Number, default: 0 },
+    demo: { type: Boolean },
+    pinnedFolders: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Folder" }], default: undefined },
   },
   { timestamps: true }
 );

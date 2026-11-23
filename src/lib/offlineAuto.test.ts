@@ -16,6 +16,7 @@ const item = (id: string, done = false): ItemDTO => ({
   priceUnit: null,
   quantity: null,
   description: null,
+  url: null,
   group: null,
   done,
   doneBy: null,

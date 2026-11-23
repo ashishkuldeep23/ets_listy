@@ -119,7 +119,8 @@ export async function findOrCreateGoogleUser({ sub, email, name }: GoogleProfile
 
   const existing = await User.findOne({ email }).select("+googleId").lean();
   if (existing) {
-    if (existing.googleId) return null;
+    // The shared demo account is everyone's: no one Google account may take it over.
+    if (existing.googleId || existing.demo) return null;
     await User.updateOne(
       { _id: existing._id },
       { $set: { googleId: sub }, $unset: { passwordHash: 1 }, $inc: { sessionVersion: 1 } }

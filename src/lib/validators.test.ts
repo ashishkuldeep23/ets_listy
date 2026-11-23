@@ -12,6 +12,7 @@ import {
   validateCreateSavedItem,
   validateUpdateSavedItem,
   cleanSearchQuery,
+  cleanItemUrl,
 } from "@/lib/validators";
 import { LIMITS } from "@/lib/limits";
 import { STATUS_VALUES } from "@/lib/constants";
@@ -242,5 +243,37 @@ describe("saveToProfile and saved-item validation", () => {
     expect(cleanSearchQuery("   ")).toBeNull();
     expect(cleanSearchQuery(null)).toBeNull();
     expect(cleanSearchQuery("x".repeat(500))?.length).toBe(LIMITS.SEARCH_QUERY_MAX);
+  });
+});
+
+describe("cleanItemUrl", () => {
+  it("keeps http(s) links and adds https:// to bare addresses", () => {
+    expect(cleanItemUrl("https://example.com/work")).toEqual({ value: "https://example.com/work" });
+    expect(cleanItemUrl("  example.com/a?b=1 ")).toEqual({ value: "https://example.com/a?b=1" });
+    expect(cleanItemUrl("http://my.site")).toEqual({ value: "http://my.site/" });
+  });
+
+  it("treats empty as clear and missing as not sent", () => {
+    expect(cleanItemUrl("")).toEqual({ value: null });
+    expect(cleanItemUrl(null)).toEqual({ value: null });
+    expect(cleanItemUrl(undefined)).toEqual({ value: undefined });
+  });
+
+  it("rejects links that could run code or aren't web addresses", () => {
+    for (const bad of ["javascript:alert(1)", "data:text/html,hi", "ftp://x.com", "mailto:a@b.co", "work", "https://"]) {
+      expect(cleanItemUrl(bad).error, bad).toBeDefined();
+    }
+  });
+
+  it("rejects bad types and over-long links", () => {
+    expect(cleanItemUrl(42).error).toBeDefined();
+    expect(cleanItemUrl({ $gt: "" }).error).toBeDefined();
+    expect(cleanItemUrl(`https://a.com/${"x".repeat(LIMITS.ITEM_URL_MAX)}`).error).toBeDefined();
+  });
+
+  it("flows through the item validators", () => {
+    const r = validateCreateItem({ name: "Portfolio", url: "dribbble.com/me" });
+    expect(r.ok && r.value.fields.url).toBe("https://dribbble.com/me");
+    expect(validateUpdateItem({ url: "javascript:void(0)" }).ok).toBe(false);
   });
 });

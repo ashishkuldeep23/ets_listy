@@ -2,7 +2,7 @@ import type { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Folder } from "@/models/Folder";
 import { Item, serializeItem, type ItemDoc } from "@/models/Item";
-import { DEFAULT_STATUS } from "@/lib/constants";
+import { DEFAULT_STATUS, getListBackground, getListFont } from "@/lib/constants";
 import { Share, type IShare } from "@/models/Share";
 import { User } from "@/models/User";
 import { ShareLink, type IShareLink } from "@/models/ShareLink";
@@ -60,13 +60,18 @@ export async function getPublicShare(token: string): Promise<PublicShareResponse
   await connectDB();
   const link = await ShareLink.findOne({ token, enabled: true }).select("folder canCheck canEdit").lean();
   if (!link) return null;
-  const folder = await Folder.findById(link.folder).select("name status").lean();
+  const folder = await Folder.findById(link.folder).select("name status background font").lean();
   if (!folder) return null;
 
   // doneBy is not populated and is cleared: anonymous visitors never see who ticked what.
   const items = await Item.find({ folder: folder._id }).sort({ position: 1 }).lean<ItemDoc[]>();
   return {
-    list: { name: folder.name, status: folder.status ?? DEFAULT_STATUS },
+    list: {
+      name: folder.name,
+      status: folder.status ?? DEFAULT_STATUS,
+      background: getListBackground(folder.background).value,
+      font: getListFont(folder.font).value,
+    },
     items: items.map((i) => ({ ...serializeItem(i), doneBy: null })),
     canCheck: link.canCheck || link.canEdit,
   };

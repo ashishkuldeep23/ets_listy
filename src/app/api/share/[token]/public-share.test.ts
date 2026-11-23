@@ -49,7 +49,7 @@ describe("public share view", () => {
 
     const body = await json<PublicShareResponse>(res);
     // Its only item is ticked in setup(), so the list moved to "completed" on its own.
-    expect(body.list).toEqual({ name: "Market", status: "completed" });
+    expect(body.list).toEqual({ name: "Market", status: "completed", background: "default", font: "default" });
     expect(body.items).toHaveLength(1);
     expect(body.items[0]).toMatchObject({ name: "Milk", price: 60, done: true });
   });

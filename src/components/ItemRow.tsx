@@ -9,6 +9,7 @@ import {
    Bookmark,
    BookmarkCheck,
    Check,
+   ExternalLink,
    LoaderCircle,
    PackageX,
    Pencil,
@@ -137,6 +138,17 @@ export default function ItemRow({
                <p className="mt-1 text-sm wrap-break-word text-muted">
                   {item.description}
                </p>
+            )}
+            {item.url && (
+               // Only http(s) links reach here (checked by the server); noopener keeps the other site away from this tab.
+               <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="link mt-1 max-w-full text-sm">
+                  <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{item.url.replace(/^https?:\/\//, "")}</span>
+               </a>
             )}
             {item.done && item.doneBy && (
                <p className="mt-1 flex animate-fade-up items-center gap-1 text-xs text-accent">

@@ -14,6 +14,7 @@ export interface ISavedItem {
   /** How many; unset = 1. */
   quantity?: number;
   description?: string;
+  url?: string;
   /**
    * Lower-cased name and category. Together with owner they identify a saved
    * item, so "Milk"/"Dairy" and "milk"/"dairy" are the same one (no duplicates).
@@ -33,6 +34,7 @@ const savedItemSchema = new mongoose.Schema<ISavedItem>(
     priceUnit: { type: String, trim: true, maxlength: LIMITS.ITEM_PRICE_UNIT_MAX },
     quantity: { type: Number, min: 0, max: LIMITS.ITEM_QUANTITY_MAX },
     description: { type: String, trim: true, maxlength: LIMITS.ITEM_DESCRIPTION_MAX },
+    url: { type: String, trim: true, maxlength: LIMITS.ITEM_URL_MAX },
     nameKey: { type: String, required: true },
     categoryKey: { type: String, default: "" },
   },
@@ -62,6 +64,7 @@ export function serializeSavedItem(item: ISavedItem & { _id: Types.ObjectId }): 
     priceUnit: item.price != null ? (item.priceUnit ?? null) : null,
     quantity: item.quantity ?? null,
     description: item.description ?? null,
+    url: item.url ?? null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

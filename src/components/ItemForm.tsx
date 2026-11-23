@@ -9,6 +9,7 @@ import {
    Bookmark,
    Check,
    FolderTree,
+   Link2,
    LoaderCircle,
    Plus,
    SlidersHorizontal,
@@ -43,6 +44,8 @@ export interface ItemFormValues {
    /** null = 1. */
    quantity: number | null;
    description: string | null;
+   /** A web link (e.g. someone's work); the server checks it and adds https:// when missing. */
+   url: string | null;
    group: string | null;
    /** Add mode only, when the checkbox is shown: also save to my profile. */
    saveToProfile?: boolean;
@@ -57,6 +60,7 @@ type Prefill = Partial<
       | "priceUnit"
       | "quantity"
       | "description"
+      | "url"
       | "group"
    >
 >;
@@ -98,6 +102,7 @@ export default function ItemForm({
       initial?.quantity != null ? String(initial.quantity) : "",
    );
    const [description, setDescription] = useState(initial?.description ?? "");
+   const [url, setUrl] = useState(initial?.url ?? "");
    const [group, setGroup] = useState(initial?.group ?? "");
    const [saveToProfile, setSaveToProfile] = useState(false);
    // Editing an item that already has details: show them straight away.
@@ -107,6 +112,7 @@ export default function ItemForm({
          initial?.price != null ||
          initial?.quantity != null ||
          initial?.description ||
+         initial?.url ||
          initial?.group,
       ),
    );
@@ -173,6 +179,7 @@ export default function ItemForm({
          priceUnit: priceNumber !== null && unit ? unit : null,
          quantity: quantityNumber,
          description: description.trim() || null,
+         url: url.trim() || null,
          // Reuse the folder's spelling, so "vegetables" joins "Vegetables" instead of making a 2nd group.
          group: showGroup && groupName ? matchCase(groups, groupName) : null,
          ...(showSaveToProfile && { saveToProfile }),
@@ -186,6 +193,7 @@ export default function ItemForm({
          setPriceUnit("");
          setQuantity("");
          setDescription("");
+         setUrl("");
          // Keep the group: people usually add several items to the same group in a row.
       }
    }
@@ -314,6 +322,23 @@ export default function ItemForm({
                   rows={2}
                   className="input sm:col-span-2 max-h-40 min-h-12 overflow-y-auto "
                />
+               <div className="relative sm:col-span-2">
+                  <Link2
+                     className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
+                     aria-hidden
+                  />
+                  <input
+                     value={url}
+                     onChange={(e) => setUrl(e.target.value)}
+                     placeholder="Link (optional, e.g. https://my-work.com)"
+                     aria-label="Link"
+                     type="text"
+                     inputMode="url"
+                     autoComplete="url"
+                     maxLength={LIMITS.ITEM_URL_MAX}
+                     className="input w-full pl-9"
+                  />
+               </div>
             </div>
          ) : (
             <button
@@ -322,7 +347,7 @@ export default function ItemForm({
                className="link self-start text-sm">
                <SlidersHorizontal className="icon-nudge" aria-hidden />
                More details ({showGroup ? "group, " : ""}category, price,
-               quantity, description)
+               quantity, description, link)
             </button>
          )}
 

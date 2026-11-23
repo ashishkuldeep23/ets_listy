@@ -15,6 +15,8 @@ export interface IItem {
   /** How many; unset = 1. */
   quantity?: number;
   description?: string;
+  /** An http(s) link shown on the item. */
+  url?: string;
   /** Group name inside the folder; unset = ungrouped. */
   group?: string;
   done: boolean;
@@ -41,6 +43,7 @@ const itemSchema = new mongoose.Schema<IItem>(
     priceUnit: { type: String, trim: true, maxlength: LIMITS.ITEM_PRICE_UNIT_MAX },
     quantity: { type: Number, min: 0, max: LIMITS.ITEM_QUANTITY_MAX },
     description: { type: String, trim: true, maxlength: LIMITS.ITEM_DESCRIPTION_MAX },
+    url: { type: String, trim: true, maxlength: LIMITS.ITEM_URL_MAX },
     group: { type: String, trim: true, maxlength: LIMITS.ITEM_GROUP_MAX },
     done: { type: Boolean, default: false },
     doneBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
@@ -87,6 +90,7 @@ export function serializeItem(item: ItemDoc): ItemDTO {
     priceUnit: item.price != null ? (item.priceUnit ?? null) : null,
     quantity: item.quantity ?? null,
     description: item.description ?? null,
+    url: item.url ?? null,
     group: item.group ?? null,
     done: item.done,
     doneBy: toUserRef(item.doneBy) ?? (item.done && item.doneByGuest ? GUEST_USER : null),

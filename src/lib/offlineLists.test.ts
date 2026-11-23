@@ -36,6 +36,7 @@ const item = (id: string, done = false): ItemDTO => ({
   priceUnit: null,
   quantity: null,
   description: null,
+  url: null,
   group: null,
   done,
   doneBy: done ? { id: "u1", name: "Asha" } : null,
@@ -53,6 +54,7 @@ const fields = (name: string, extra: Partial<OfflineItemFields> = {}): OfflineIt
   priceUnit: null,
   quantity: null,
   description: null,
+  url: null,
   group: null,
   ...extra,
 });

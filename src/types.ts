@@ -1,7 +1,7 @@
 // Types shared by the API and the UI. These describe what the API sends
 // over the wire (dates arrive as ISO strings in the browser).
 
-import type { FolderStatus } from "@/lib/constants";
+import type { FolderStatus, ListBackground, ListFont } from "@/lib/constants";
 import type { FeedbackCategory } from "@/lib/feedback";
 
 /** The logged-in user, as returned by /api/auth/me. */
@@ -49,6 +49,9 @@ export interface FolderDTO {
   id: string;
   name: string;
   status: FolderStatus;
+  /** Set by the owner; everyone who sees the list sees it this way. Missing on cards cached before styles existed. */
+  background?: ListBackground;
+  font?: ListFont;
   createdAt: string | Date;
   updatedAt: string | Date;
 }
@@ -86,6 +89,13 @@ export interface FolderSummaryDTO extends FolderDTO, FolderPermissions {
   doneCount: number;
   /** My own reminder for it. Missing on cards saved on this device before this existed. */
   reminder?: ReminderDTO | null;
+  /** I pinned it (pins are per user). Missing on cards saved on this device before pins existed. */
+  pinned?: boolean;
+}
+
+/** PUT / DELETE /api/folders/:id/pin */
+export interface PinResponse {
+  pinned: boolean;
 }
 
 /** Which folders the home page lists. */
@@ -152,7 +162,7 @@ export interface AcceptShareResponse {
  * so no user names reach anonymous visitors.
  */
 export interface PublicShareResponse {
-  list: Pick<FolderDTO, "name" | "status">;
+  list: Pick<FolderDTO, "name" | "status" | "background" | "font">;
   items: ItemDTO[];
   /** The owner allowed ticking on this link: anyone with it may tick, even logged out. */
   canCheck: boolean;
@@ -171,6 +181,8 @@ export interface ItemDTO {
   /** How many (may be a decimal, e.g. 2.5 kg). null = 1. Item total = price × quantity. */
   quantity: number | null;
   description: string | null;
+  /** An http(s) link (e.g. to someone's work). null = none. */
+  url: string | null;
   /** Group name inside the folder (e.g. "Vegetables"); null = ungrouped. */
   group: string | null;
   done: boolean;
@@ -215,6 +227,7 @@ export interface SavedItemDTO {
   priceUnit: string | null;
   quantity: number | null;
   description: string | null;
+  url: string | null;
   createdAt: string | Date;
   updatedAt: string | Date;
 }

@@ -3,12 +3,13 @@
 // Shared form for /login and /signup. Login goes on to the `?next=` path
 // (checked by safeNextPath) or home; signup shows "check your email", since the
 // account is made by the link in that email. Shows email + password and/or
-// "Continue with Google", as ONLY_LOGIN_WITH_GOOGLE and the Google keys allow.
+// "Continue with Google", as ONLY_LOGIN_WITH_GOOGLE and the Google keys allow,
+// and "Try the demo" (one click into a shared account) when DEMO_LOGIN_EMAIL is set.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { CircleCheck, ListChecks, LoaderCircle, LockKeyhole, LogIn, Mail, MailCheck, RotateCw, UserPlus, UserRound } from "lucide-react";
+import { CircleCheck, FlaskConical, ListChecks, LoaderCircle, LockKeyhole, LogIn, Mail, MailCheck, RotateCw, UserPlus, UserRound } from "lucide-react";
 import ErrorText from "@/components/ErrorText";
 import PasswordInput from "@/components/PasswordInput";
 import { LIMITS } from "@/lib/limits";
@@ -18,9 +19,11 @@ interface AuthFormProps {
   mode: "login" | "signup";
   passwordAllowed: boolean;
   googleAllowed: boolean;
+  /** Shows "Try the demo" (POST /api/auth/demo). */
+  demoAllowed?: boolean;
 }
 
-export default function AuthForm({ mode, passwordAllowed, googleAllowed }: AuthFormProps) {
+export default function AuthForm({ mode, passwordAllowed, googleAllowed, demoAllowed = false }: AuthFormProps) {
   const isSignup = mode === "signup";
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -66,6 +69,26 @@ export default function AuthForm({ mode, passwordAllowed, googleAllowed }: AuthF
         return;
       }
       // replace (not push) so Back doesn't return to the login form.
+      router.replace(next);
+      router.refresh();
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The server logs into the shared demo account itself: nothing to type, nothing secret sent here.
+  async function tryDemo() {
+    setError("");
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/demo", { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? "Something went wrong");
+        return;
+      }
       router.replace(next);
       router.refresh();
     } catch {
@@ -136,14 +159,28 @@ export default function AuthForm({ mode, passwordAllowed, googleAllowed }: AuthF
           Continue with Google
         </a>
       )}
-      {googleAllowed && passwordAllowed && (
+      {demoAllowed && (
+        <button
+          type="button"
+          onClick={() => void tryDemo()}
+          disabled={busy}
+          className={`btn-ghost justify-center ${googleAllowed ? "mt-2" : ""}`}
+          title="Look around in a shared demo account. Anyone can see what's in it."
+        >
+          {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <FlaskConical className="icon-nudge" aria-hidden />}
+          Try the demo account
+        </button>
+      )}
+      {(googleAllowed || demoAllowed) && passwordAllowed && (
         <p className="my-4 flex items-center gap-3 text-xs text-muted">
           <span className="h-px flex-1 bg-border" aria-hidden />
           or
           <span className="h-px flex-1 bg-border" aria-hidden />
         </p>
       )}
-      {!passwordAllowed && <ErrorText message={googleAllowed ? error : "Login isn't available right now."} className="mt-3" />}
+      {!passwordAllowed && (
+        <ErrorText message={googleAllowed || demoAllowed ? error : "Login isn't available right now."} className="mt-3" />
+      )}
 
       {passwordAllowed && (
       <>

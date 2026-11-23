@@ -119,13 +119,15 @@ const send = <T>(url: string, method: string, body?: unknown) =>
     signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
 
-const fieldsOf = ({ name, category, price, priceUnit, quantity, description, group }: ItemDTO): OfflineItemFields => ({
+const fieldsOf = ({ name, category, price, priceUnit, quantity, description, url, group }: ItemDTO): OfflineItemFields => ({
   name,
   category,
   price,
   priceUnit,
   quantity,
   description,
+  // Copies saved before items had links have none.
+  url: url ?? null,
   group,
 });
 

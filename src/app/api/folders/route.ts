@@ -9,6 +9,7 @@ import { isValidStatus, validateCreateFolder } from "@/lib/validators";
 import { jsonError, readJson, serverError } from "@/lib/http";
 import { Folder, serializeFolder, statusFilter } from "@/models/Folder";
 import { Reminder, serializeReminder } from "@/models/Reminder";
+import { User } from "@/models/User";
 import { countItemsByFolder } from "@/lib/items";
 import { folderExistsMessage, folderNameTaken } from "@/lib/duplicates";
 
@@ -72,10 +73,12 @@ export async function GET(request: Request): Promise<Response> {
 
     // Item progress and my reminder for every folder card, one query each rather than one per card.
     const folderIds = folders.map((f) => f._id);
-    const [progress, reminders] = await Promise.all([
+    const [progress, reminders, me] = await Promise.all([
       countItemsByFolder(folderIds),
       Reminder.find({ user: user.id, folder: { $in: folderIds } }).select("folder remindAt sentAt").lean(),
+      User.findById(user.id).select("pinnedFolders").lean(),
     ]);
+    const pinned = new Set((me?.pinnedFolders ?? []).map(String));
     const reminderOf = new Map(reminders.map((r) => [String(r.folder), serializeReminder(r)]));
     const body: FolderListResponse = {
       folders: folders.map((f) => ({
@@ -83,6 +86,7 @@ export async function GET(request: Request): Promise<Response> {
         ...permsFor(String(f._id)),
         ...(progress.get(String(f._id)) ?? { itemCount: 0, doneCount: 0 }),
         reminder: reminderOf.get(String(f._id)) ?? null,
+        pinned: pinned.has(String(f._id)),
       })),
       counts,
     };

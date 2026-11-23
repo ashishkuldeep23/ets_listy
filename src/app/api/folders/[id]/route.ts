@@ -8,6 +8,7 @@ import { Item } from "@/models/Item";
 import { Reminder } from "@/models/Reminder";
 import { Share } from "@/models/Share";
 import { ShareLink } from "@/models/ShareLink";
+import { User } from "@/models/User";
 import { folderAudience, getSocketId, publishFolderEvent, publishUserEvent } from "@/lib/realtime";
 import { EVENTS } from "@/lib/channels";
 import { folderExistsMessage, folderNameTaken } from "@/lib/duplicates";
@@ -92,6 +93,8 @@ export async function DELETE(request: Request, ctx: Ctx): Promise<Response> {
     await ShareLink.deleteMany({ folder: access.folder._id });
     await ChatMessage.deleteMany({ folder: access.folder._id });
     await Reminder.deleteMany({ folder: access.folder._id });
+    // Pins point at the folder from users' rows; drop them so they don't count towards anyone's cap.
+    await User.updateMany({ pinnedFolders: access.folder._id }, { $pull: { pinnedFolders: access.folder._id } });
     await Folder.deleteOne({ _id: access.folder._id });
     await publishFolderEvent(id, EVENTS.folderDeleted, { folderId: id }, getSocketId(request));
     const gone: FolderProgressEvent = { folderId: id, itemCount: 0, doneCount: 0, deleted: true };

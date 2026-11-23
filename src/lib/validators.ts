@@ -1,7 +1,18 @@
 import { isActivationTokenShape } from "@/lib/activation";
 import { LIMITS } from "@/lib/limits";
 import { safeNextPath } from "@/lib/safeRedirect";
-import { GUEST_ID_RE, STATUS_VALUES, isFolderStatus, type FolderStatus } from "@/lib/constants";
+import {
+  GUEST_ID_RE,
+  LIST_BACKGROUND_VALUES,
+  LIST_FONT_VALUES,
+  STATUS_VALUES,
+  isFolderStatus,
+  isListBackground,
+  isListFont,
+  type FolderStatus,
+  type ListBackground,
+  type ListFont,
+} from "@/lib/constants";
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_DEFAULT_CATEGORY,
@@ -145,9 +156,12 @@ export function validateCreateFolder(body: unknown): Result<CreateFolderInput> {
   return { ok: true, value };
 }
 
-export type UpdateFolderInput = Partial<CreateFolderInput>;
+export interface UpdateFolderInput extends Partial<CreateFolderInput> {
+  background?: ListBackground;
+  font?: ListFont;
+}
 
-/** Body for PATCH /api/folders/:id: { name?, status? }, at least one field. */
+/** Body for PATCH /api/folders/:id: { name?, status?, background?, font? }, at least one field. */
 export function validateUpdateFolder(body: unknown): Result<UpdateFolderInput> {
   if (!isPlainObject(body)) return fail("body must be a JSON object");
 
@@ -160,6 +174,14 @@ export function validateUpdateFolder(body: unknown): Result<UpdateFolderInput> {
   if (body.status !== undefined) {
     if (!isValidStatus(body.status)) return fail(STATUS_ERROR);
     value.status = body.status;
+  }
+  if (body.background !== undefined) {
+    if (!isListBackground(body.background)) return fail(`background must be one of: ${LIST_BACKGROUND_VALUES.join(", ")}`);
+    value.background = body.background;
+  }
+  if (body.font !== undefined) {
+    if (!isListFont(body.font)) return fail(`font must be one of: ${LIST_FONT_VALUES.join(", ")}`);
+    value.font = body.font;
   }
   if (Object.keys(value).length === 0) return fail("nothing to update");
   return { ok: true, value };
@@ -201,6 +223,31 @@ function cleanPriceUnit(v: unknown): Clean<string | null | undefined> {
   return { value: t.value.replace(/^(\/|per\s+)/i, "").trim() || null };
 }
 
+/**
+ * A link on an item: undefined = not sent, null or "" = clear. Only http(s):
+ * anything else (javascript:, data:) could run code when clicked. A bare
+ * address like "example.com/work" gets https:// in front.
+ */
+export function cleanItemUrl(v: unknown): Clean<string | null | undefined> {
+  const t = cleanOptionalText(v, "url", LIMITS.ITEM_URL_MAX);
+  if (t.error !== undefined || !t.value) return t;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(t.value) ? t.value : `https://${t.value}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    return { error: "url is not a valid link" };
+  }
+  const webProtocol = parsed.protocol === "http:" || parsed.protocol === "https:";
+  // A host with no dot ("work") is a typo, not a site.
+  const realHost = parsed.hostname.includes(".") || parsed.hostname === "localhost";
+  if (!webProtocol || !realHost) {
+    return { error: "url must be a web link (http or https)" };
+  }
+  if (parsed.href.length > LIMITS.ITEM_URL_MAX) return { error: `url must be at most ${LIMITS.ITEM_URL_MAX} characters` };
+  return { value: parsed.href };
+}
+
 /** Quantity: undefined = not sent, null = clear (counts as 1), else a number above 0 up to the max. */
 function cleanQuantity(v: unknown): Clean<number | null | undefined> {
   if (v === undefined) return { value: undefined };
@@ -229,6 +276,7 @@ export interface ItemFieldsInput {
   priceUnit?: string | null;
   quantity?: number | null;
   description?: string | null;
+  url?: string | null;
   group?: string | null;
 }
 
@@ -244,6 +292,8 @@ function readOptionalItemFields(body: Body, out: ItemFieldsInput): string | null
   if (quantity.error !== undefined) return quantity.error;
   const description = cleanOptionalText(body.description, "description", LIMITS.ITEM_DESCRIPTION_MAX);
   if (description.error !== undefined) return description.error;
+  const url = cleanItemUrl(body.url);
+  if (url.error !== undefined) return url.error;
   const group = cleanOptionalText(body.group, "group", LIMITS.ITEM_GROUP_MAX);
   if (group.error !== undefined) return group.error;
 
@@ -252,6 +302,7 @@ function readOptionalItemFields(body: Body, out: ItemFieldsInput): string | null
   if (priceUnit.value !== undefined) out.priceUnit = priceUnit.value;
   if (quantity.value !== undefined) out.quantity = quantity.value;
   if (description.value !== undefined) out.description = description.value;
+  if (url.value !== undefined) out.url = url.value;
   if (group.value !== undefined) out.group = group.value;
   return null;
 }
@@ -262,7 +313,7 @@ export interface CreateItemInput extends ItemFieldsInput {
 
 /**
  * Body for POST /api/folders/:id/items:
- * { name, category?, price?, priceUnit?, quantity?, description?, group?, saveToProfile? }.
+ * { name, category?, price?, priceUnit?, quantity?, description?, url?, group?, saveToProfile? }.
  * `saveToProfile` is returned separately because it is not an item field.
  */
 export function validateCreateItem(body: unknown): Result<{ fields: CreateItemInput; saveToProfile: boolean }> {

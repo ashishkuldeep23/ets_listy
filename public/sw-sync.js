@@ -70,6 +70,7 @@
     priceUnit: i.priceUnit,
     quantity: i.quantity,
     description: i.description,
+    url: i.url == null ? null : i.url,
     group: i.group,
   });
 
