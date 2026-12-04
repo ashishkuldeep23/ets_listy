@@ -83,85 +83,89 @@ export default function ItemRow({
    }
 
    return (
-      <li className="card flex animate-fade-up items-start gap-3 py-3">
+      <li className="card animate-fade-up items-start gap-3 py-3">
          {/* A real checkbox (keyboard + screen readers), drawn as a round golden tick that pops in. */}
-         <span className="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
-            <input
-               id={checkboxId}
-               type="checkbox"
-               checked={item.done && !item.notFound}
-               onChange={onToggle}
-               disabled={!canCheck}
-               aria-label={`Mark ${item.name} as ${item.done ? "not done" : "done"}`}
-               className="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-border transition-[color,background-color,border-color,scale] duration-150 outline-none not-disabled:active:scale-85 checked:border-primary checked:bg-primary hover:border-primary focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
-            />
-            <Check
-               className="pointer-events-none absolute size-3.5 scale-0 text-on-primary transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] peer-checked:scale-100"
-               strokeWidth={3}
-               aria-hidden
-            />
-         </span>
 
-         <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-               {/* A label, so a tap on the name works the tick box (and does nothing when it is disabled). */}
-               <label
-                  htmlFor={checkboxId}
-                  className={`wrap-break-word transition-colors ${canCheck ? "cursor-pointer select-none" : ""} ${
-                     item.notFound
-                        ? "text-danger line-through decoration-2"
-                        : item.done
-                          ? "text-muted line-through"
-                          : ""
-                  }`}>
-                  {item.name}
-               </label>
-               {item.notFound && (
-                  <span className="inline-flex animate-pop items-center gap-1 rounded-full border border-danger/50 px-2 py-0.5 text-xs text-danger">
-                     <PackageX className="size-3" aria-hidden />
-                     Not found
-                  </span>
+         <div className="flex flex-1 items-start gap-3">
+            <span className="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
+               <input
+                  id={checkboxId}
+                  type="checkbox"
+                  checked={item.done && !item.notFound}
+                  onChange={onToggle}
+                  disabled={!canCheck}
+                  aria-label={`Mark ${item.name} as ${item.done ? "not done" : "done"}`}
+                  className="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-border transition-[color,background-color,border-color,scale] duration-150 outline-none not-disabled:active:scale-85 checked:border-primary checked:bg-primary hover:border-primary focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
+               />
+               <Check
+                  className="pointer-events-none absolute size-3.5 scale-0 text-on-primary transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] peer-checked:scale-100"
+                  strokeWidth={3}
+                  aria-hidden
+               />
+            </span>
+
+            <div className="min-w-0 flex-1">
+               <div className="flex flex-wrap items-center gap-2">
+                  {/* A label, so a tap on the name works the tick box (and does nothing when it is disabled). */}
+                  <label
+                     htmlFor={checkboxId}
+                     className={`wrap-break-word transition-colors ${canCheck ? "cursor-pointer select-none" : ""} ${
+                        item.notFound
+                           ? "text-danger line-through decoration-2"
+                           : item.done
+                             ? "text-muted line-through"
+                             : ""
+                     }`}>
+                     {item.name}
+                  </label>
+                  {item.notFound && (
+                     <span className="inline-flex animate-pop items-center gap-1 rounded-full border border-danger/50 px-2 py-0.5 text-xs text-danger">
+                        <PackageX className="size-3" aria-hidden />
+                        Not found
+                     </span>
+                  )}
+                  {item.category && (
+                     <span className="inline-flex items-center gap-1 rounded-full border border-accent/40 px-2 py-0.5 text-xs text-accent">
+                        <Tag className="size-3" aria-hidden />
+                        {item.category}
+                     </span>
+                  )}
+                  {formatPriceLine(item, lineTotal(item)) && (
+                     <span className="text-sm font-medium text-primary">
+                        {formatPriceLine(item, lineTotal(item))}
+                     </span>
+                  )}
+               </div>
+               {item.description && (
+                  <p className="mt-1 text-sm wrap-break-word text-muted">
+                     {item.description}
+                  </p>
                )}
-               {item.category && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-accent/40 px-2 py-0.5 text-xs text-accent">
-                     <Tag className="size-3" aria-hidden />
-                     {item.category}
-                  </span>
+               {item.url && (
+                  // Only http(s) links reach here (checked by the server); noopener keeps the other site away from this tab.
+                  <a
+                     href={item.url}
+                     target="_blank"
+                     rel="noopener noreferrer"
+                     className="link mt-1 max-w-full text-sm">
+                     <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                     <span className="truncate">
+                        {item.url.replace(/^https?:\/\//, "")}
+                     </span>
+                  </a>
                )}
-               {formatPriceLine(item, lineTotal(item)) && (
-                  <span className="text-sm font-medium text-primary">
-                     {formatPriceLine(item, lineTotal(item))}
-                  </span>
+               {item.done && item.doneBy && (
+                  <p className="mt-1 flex animate-fade-up items-center gap-1 text-xs text-accent">
+                     <UserCheck className="size-3.5" aria-hidden />
+                     {item.notFound ? "marked by" : "by"} {item.doneBy.name}
+                  </p>
                )}
             </div>
-            {item.description && (
-               <p className="mt-1 text-sm wrap-break-word text-muted">
-                  {item.description}
-               </p>
-            )}
-            {item.url && (
-               // Only http(s) links reach here (checked by the server); noopener keeps the other site away from this tab.
-               <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link mt-1 max-w-full text-sm">
-                  <ExternalLink className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">{item.url.replace(/^https?:\/\//, "")}</span>
-               </a>
-            )}
-            {item.done && item.doneBy && (
-               <p className="mt-1 flex animate-fade-up items-center gap-1 text-xs text-accent">
-                  <UserCheck className="size-3.5" aria-hidden />
-                  {item.notFound ? "marked by" : "by"} {item.doneBy.name}
-               </p>
-            )}
          </div>
 
          {(canEdit || onSaveToProfile || onToggleNotFound) && (
-            <div className="flex shrink-0 gap-3 text-sm">
+            <div className="flex justify-end shrink-0 gap-3 text-sm">
                {/* "Couldn't get it": a red cross, also a real checkbox. It counts as done so nothing is left hanging. */}
-
                {onSaveToProfile && (
                   <button
                      onClick={saveToProfile}
@@ -210,7 +214,6 @@ export default function ItemRow({
                      </button>
                   </>
                )}
-
                {onToggleNotFound && (
                   <span className="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
                      <input
