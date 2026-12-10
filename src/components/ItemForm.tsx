@@ -2,12 +2,14 @@
 
 // Form for adding or editing an item (also used for saved items on the
 // profile page). Only the name is required; the other fields show behind
-// "More details" to keep quick adds fast.
+// "More details" to keep quick adds fast. "Check on" (on by default) gives
+// the item a tick box; off, it is shown without one.
 
 import { useState, type FormEvent } from "react";
 import {
    Bookmark,
    Check,
+   ListChecks,
    FolderTree,
    Link2,
    LoaderCircle,
@@ -47,6 +49,8 @@ export interface ItemFormValues {
    /** A web link (e.g. someone's work); the server checks it and adds https:// when missing. */
    url: string | null;
    group: string | null;
+   /** false = the item has no tick box. */
+   checklist: boolean;
    /** Add mode only, when the checkbox is shown: also save to my profile. */
    saveToProfile?: boolean;
 }
@@ -62,6 +66,7 @@ type Prefill = Partial<
       | "description"
       | "url"
       | "group"
+      | "checklist"
    >
 >;
 
@@ -105,6 +110,8 @@ export default function ItemForm({
    const [url, setUrl] = useState(initial?.url ?? "");
    const [group, setGroup] = useState(initial?.group ?? "");
    const [saveToProfile, setSaveToProfile] = useState(false);
+   // On unless the item (or saved item) being used says otherwise.
+   const [checklist, setChecklist] = useState(initial?.checklist !== false);
    // Editing an item that already has details: show them straight away.
    const [showMore, setShowMore] = useState(
       Boolean(
@@ -182,6 +189,7 @@ export default function ItemForm({
          url: url.trim() || null,
          // Reuse the folder's spelling, so "vegetables" joins "Vegetables" instead of making a 2nd group.
          group: showGroup && groupName ? matchCase(groups, groupName) : null,
+         checklist,
          ...(showSaveToProfile && { saveToProfile }),
       });
       setBusy(false);
@@ -194,6 +202,7 @@ export default function ItemForm({
          setQuantity("");
          setDescription("");
          setUrl("");
+         setChecklist(true);
          // Keep the group: people usually add several items to the same group in a row.
       }
    }
@@ -350,6 +359,22 @@ export default function ItemForm({
                quantity, description, link)
             </button>
          )}
+
+         <label
+            className="flex items-center gap-2 self-start text-sm text-muted"
+            title="On: the item gets a tick box. Off: it is shown without one (still counted as not done).">
+            <input
+               type="checkbox"
+               checked={checklist}
+               onChange={(e) => setChecklist(e.target.checked)}
+               className="size-4 accent-primary"
+            />
+            <ListChecks
+               className={`size-4 transition-colors ${checklist ? "text-primary" : ""}`}
+               aria-hidden
+            />
+            Check on (show a tick box)
+         </label>
 
          {showSaveToProfile && (
             <label className="flex items-center gap-2 text-sm text-muted">

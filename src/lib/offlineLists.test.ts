@@ -38,6 +38,7 @@ const item = (id: string, done = false): ItemDTO => ({
   description: null,
   url: null,
   group: null,
+  checklist: true,
   done,
   doneBy: done ? { id: "u1", name: "Asha" } : null,
   doneAt: null,
@@ -56,6 +57,7 @@ const fields = (name: string, extra: Partial<OfflineItemFields> = {}): OfflineIt
   description: null,
   url: null,
   group: null,
+  checklist: true,
   ...extra,
 });
 
@@ -461,5 +463,40 @@ describe("parseOfflineList", () => {
     ["missing savedAt", JSON.stringify({ ...valid(), savedAt: undefined })],
   ])("rejects %s", (_label, raw) => {
     expect(parseOfflineList(raw)).toBeNull();
+  });
+});
+
+describe("checklist off (no tick box)", () => {
+  it("adds an item without a tick box, and an older one without the field has one", () => {
+    saveOfflineList(snapshot([{ ...item("old"), checklist: undefined as unknown as boolean }]), NOW, storage);
+    addOfflineItem(PATH, fields("Note", { checklist: false }), NOW, storage);
+    const [old, note] = itemsWithPending(stored());
+    expect(note).toMatchObject({ name: "Note", checklist: false, done: false });
+    // Copies saved before the option: the row checks `checklist !== false`.
+    expect(old?.checklist).not.toBe(false);
+  });
+
+  it("turning it off unticks the item and drops its queued tick", () => {
+    saveOfflineList(snapshot([item("a")]), NOW, storage);
+    setOfflineTick(PATH, "a", DONE, storage);
+    editOfflineItem(PATH, "a", fields("Item a", { checklist: false }), storage);
+    const list = stored();
+    expect(list.changes.ticks).toEqual({});
+    expect(itemsWithPending(list)[0]).toMatchObject({ checklist: false, done: false, notFound: false, doneBy: null });
+  });
+
+  it("an item ticked on the server shows as not done once its tick box is turned off", () => {
+    saveOfflineList(snapshot([item("a", true)]), NOW, storage);
+    editOfflineItem(PATH, "a", fields("Item a", { checklist: false }), storage);
+    expect(itemsWithPending(stored())[0]).toMatchObject({ done: false, doneBy: null });
+  });
+
+  it("turning it off on an item added offline unticks it too", () => {
+    saveOfflineList(snapshot([]), NOW, storage);
+    addOfflineItem(PATH, fields("Milk"), NOW, storage);
+    const id = itemsWithPending(stored())[0]?.id ?? "";
+    setOfflineTick(PATH, id, DONE, storage);
+    editOfflineItem(PATH, id, fields("Milk", { checklist: false }), storage);
+    expect(itemsWithPending(stored())[0]).toMatchObject({ checklist: false, done: false });
   });
 });

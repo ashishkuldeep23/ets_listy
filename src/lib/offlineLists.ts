@@ -31,6 +31,8 @@ export type OfflineItemFields = Pick<
 > & {
   /** Optional: copies saved before items had links have none. */
   url?: string | null;
+  /** false = no tick box. Optional for the same reason: missing = true. */
+  checklist?: boolean;
 };
 
 export interface OfflineTick {
@@ -110,6 +112,7 @@ const isFields = (v: unknown): v is OfflineItemFields =>
   isNullable(v.quantity, "number") &&
   isNullable(v.description, "string") &&
   (v.url === undefined || isNullable(v.url, "string")) &&
+  (v.checklist === undefined || typeof v.checklist === "boolean") &&
   isNullable(v.group, "string");
 
 const isTick = (v: unknown): v is OfflineTick =>
@@ -182,13 +185,19 @@ export function parseOfflineList(raw: string | null): OfflineList | null {
   };
 }
 
-const withFields = (item: ItemDTO, fields: OfflineItemFields): ItemDTO => ({
-  ...item,
-  ...fields,
-  url: fields.url ?? null,
-  // Same rule as the server: a unit without a price means nothing.
-  priceUnit: fields.price === null ? null : fields.priceUnit,
-});
+const withFields = (item: ItemDTO, fields: OfflineItemFields): ItemDTO => {
+  const checklist = fields.checklist ?? item.checklist !== false;
+  return {
+    ...item,
+    ...fields,
+    url: fields.url ?? null,
+    // Same rule as the server: a unit without a price means nothing.
+    priceUnit: fields.price === null ? null : fields.priceUnit,
+    checklist,
+    // Same rule as the server: no tick box means not done.
+    ...(!checklist && { done: false, notFound: false, doneBy: null, doneAt: null }),
+  };
+};
 
 const withTick = (item: ItemDTO, { done, notFound }: OfflineTick): ItemDTO =>
   // Someone else's name would be wrong on a tick I made, so drop it.
@@ -204,7 +213,8 @@ export function itemsWithPending(list: OfflineList): ItemDTO[] {
       const fields = edits[item.id];
       const tick = ticks[item.id];
       const edited = fields ? withFields(item, fields) : item;
-      return tick ? withTick(edited, tick) : edited;
+      // An item without a tick box can't be ticked (an old tick from before the edit is ignored).
+      return tick && edited.checklist !== false ? withTick(edited, tick) : edited;
     });
   return [...items, ...added];
 }
@@ -329,6 +339,7 @@ export function addOfflineItem(
       folderId: list.items[0]?.folderId ?? "",
       ...fields,
       url: fields.url ?? null,
+      checklist: fields.checklist !== false,
       done: false,
       doneBy: null,
       doneAt: null,
@@ -358,7 +369,10 @@ export function editOfflineItem(
   if (isLocalItemId(itemId)) {
     next = { ...changes, added: changes.added.map((i) => (i.id === itemId ? withFields(i, fields) : i)) };
   } else if (list.items.some((i) => i.id === itemId)) {
-    next = { ...changes, edits: { ...changes.edits, [itemId]: fields } };
+    // Turning the tick box off unticks it on the server: a queued tick would only be refused.
+    const ticks = { ...changes.ticks };
+    if (fields.checklist === false) delete ticks[itemId];
+    next = { ...changes, ticks, edits: { ...changes.edits, [itemId]: fields } };
   } else {
     return { ok: false, error: "Item not found" };
   }
@@ -413,7 +427,17 @@ export function setOfflineTick(path: string, itemId: string, tick: OfflineTick, 
 }
 
 /** Only an item's own fields, from an item or the item form (drops e.g. "save to my profile"). */
-export const itemFields = ({ name, category, price, priceUnit, quantity, description, url, group }: OfflineItemFields): OfflineItemFields => ({
+export const itemFields = ({
+  name,
+  category,
+  price,
+  priceUnit,
+  quantity,
+  description,
+  url,
+  group,
+  checklist,
+}: OfflineItemFields): OfflineItemFields => ({
   name: name.trim(),
   category,
   price,
@@ -422,6 +446,7 @@ export const itemFields = ({ name, category, price, priceUnit, quantity, descrip
   description,
   url: url ?? null,
   group,
+  checklist: checklist !== false,
 });
 
 /**

@@ -49,10 +49,16 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
         }
       : { $set: { done: false }, $unset: { doneBy: "", doneByGuest: "", doneAt: "", notFound: "" } };
     // Filtering by the link's folder means items of other lists are "not found".
-    const item = await Item.findOneAndUpdate({ _id: itemId, folder: link.folder }, update, { returnDocument: "after" })
+    // Items with the checklist turned off have no tick box, so they can't be ticked.
+    const item = await Item.findOneAndUpdate({ _id: itemId, folder: link.folder, checklist: { $ne: false } }, update, {
+      returnDocument: "after",
+    })
       .populate(DONE_BY_NAME)
       .lean<ItemDoc>();
-    if (!item) return jsonError("Item not found", 404);
+    if (!item) {
+      const exists = await Item.exists({ _id: itemId, folder: link.folder });
+      return exists ? jsonError("This item has no tick box", 400) : jsonError("Item not found", 404);
+    }
 
     // Live: the owner's (and shared users') open screens update via Pusher.
     await publishFolderEvent(String(link.folder), EVENTS.itemUpdated, { item: serializeItem(item) });

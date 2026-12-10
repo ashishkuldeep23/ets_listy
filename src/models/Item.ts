@@ -17,6 +17,8 @@ export interface IItem {
   description?: string;
   /** An http(s) link shown on the item. */
   url?: string;
+  /** false = no tick box (a note-like item). Unset = true, so items made before this field keep theirs. */
+  checklist?: boolean;
   /** Group name inside the folder; unset = ungrouped. */
   group?: string;
   done: boolean;
@@ -44,6 +46,7 @@ const itemSchema = new mongoose.Schema<IItem>(
     quantity: { type: Number, min: 0, max: LIMITS.ITEM_QUANTITY_MAX },
     description: { type: String, trim: true, maxlength: LIMITS.ITEM_DESCRIPTION_MAX },
     url: { type: String, trim: true, maxlength: LIMITS.ITEM_URL_MAX },
+    checklist: { type: Boolean },
     group: { type: String, trim: true, maxlength: LIMITS.ITEM_GROUP_MAX },
     done: { type: Boolean, default: false },
     doneBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
@@ -91,6 +94,7 @@ export function serializeItem(item: ItemDoc): ItemDTO {
     quantity: item.quantity ?? null,
     description: item.description ?? null,
     url: item.url ?? null,
+    checklist: item.checklist !== false,
     group: item.group ?? null,
     done: item.done,
     doneBy: toUserRef(item.doneBy) ?? (item.done && item.doneByGuest ? GUEST_USER : null),

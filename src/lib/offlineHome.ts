@@ -49,6 +49,26 @@ export function getCachedFolders(scope: FolderScope, storage = browserStorage())
   }
 }
 
+/**
+ * The home page shows my lists and lists shared with me together: one list,
+ * most recently updated first (ISO dates sort as text). A folder in both is shown once.
+ */
+export function mergeHomeFolders(mine: FolderSummaryDTO[], shared: FolderSummaryDTO[]): FolderSummaryDTO[] {
+  const seen = new Set<string>();
+  return [...mine, ...shared]
+    .filter((f) => !seen.has(f.id) && Boolean(seen.add(f.id)))
+    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+}
+
+/** Both cached scopes merged for the home page, or null if neither was ever loaded. savedAt is the older of the two. */
+export function getCachedHomeFolders(storage = browserStorage()): CachedFolders | null {
+  const mine = getCachedFolders("mine", storage);
+  const shared = getCachedFolders("shared", storage);
+  if (!mine || !shared) return mine ?? shared;
+  const savedAt = mine.savedAt < shared.savedAt ? mine.savedAt : shared.savedAt;
+  return { folders: mergeHomeFolders(mine.folders, shared.folders), savedAt };
+}
+
 /** One list's card from either tab, or null if this device hasn't seen it. */
 export function getCachedFolder(id: string, storage = browserStorage()): FolderSummaryDTO | null {
   const find = (scope: FolderScope) => getCachedFolders(scope, storage)?.folders.find((f) => f.id === id);

@@ -16,6 +16,7 @@ import { Item, DONE_BY_NAME, serializeItem, type ItemDoc } from "@/models/Item";
 type Ctx = RouteContext<"/api/folders/[id]/items/[itemId]/toggle">;
 
 const NOT_FOUND = "Item not found";
+const NO_TICK_BOX = "This item has no tick box";
 
 export async function POST(request: Request, ctx: Ctx): Promise<Response> {
   try {
@@ -44,12 +45,18 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
       : { $set: { done: false }, $unset: { doneBy: "", doneByGuest: "", doneAt: "", notFound: "" } };
 
     // Filtering by folder too means an item from another folder is simply "not found".
-    const item = await Item.findOneAndUpdate({ _id: itemId, folder: access.folder._id }, update, {
-      returnDocument: "after",
-    })
+    // Items with the checklist turned off have no tick box, so they can't be ticked.
+    const item = await Item.findOneAndUpdate(
+      { _id: itemId, folder: access.folder._id, checklist: { $ne: false } },
+      update,
+      { returnDocument: "after" }
+    )
       .populate(DONE_BY_NAME)
       .lean<ItemDoc>();
-    if (!item) return jsonError(NOT_FOUND, 404);
+    if (!item) {
+      const exists = await Item.exists({ _id: itemId, folder: access.folder._id });
+      return exists ? jsonError(NO_TICK_BOX, 400) : jsonError(NOT_FOUND, 404);
+    }
     const dto = serializeItem(item);
     await publishFolderEvent(id, EVENTS.itemUpdated, { item: dto }, getSocketId(request));
     // Everything done → the list moves to "completed" (sent to everyone, me included).

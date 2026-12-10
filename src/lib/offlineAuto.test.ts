@@ -18,6 +18,7 @@ const item = (id: string, done = false): ItemDTO => ({
   description: null,
   url: null,
   group: null,
+  checklist: true,
   done,
   doneBy: null,
   doneAt: null,

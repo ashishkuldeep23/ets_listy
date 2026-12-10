@@ -23,8 +23,8 @@ import { lineTotal } from "@/lib/totals";
 import type { FolderListResponse, FolderSummaryDTO, PasswordStatus, SavedItemDTO, SessionUser } from "@/types";
 
 /** Saved items have no group, so send only their own fields. */
-function toSavedBody({ name, category, price, priceUnit, quantity, description, url }: ItemFormValues) {
-  return JSON.stringify({ name, category, price, priceUnit, quantity, description, url });
+function toSavedBody({ name, category, price, priceUnit, quantity, description, url, checklist }: ItemFormValues) {
+  return JSON.stringify({ name, category, price, priceUnit, quantity, description, url, checklist });
 }
 
 export default function ProfileView() {

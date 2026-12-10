@@ -18,6 +18,11 @@ export function toItemUpdate(fields: ItemFieldsInput) {
     if (value === null) $unset[key] = "";
     else if (value !== undefined) $set[key] = value;
   }
+  // No tick box means it can't stay ticked: it goes back to "not done" (still counted in progress).
+  if (fields.checklist === false) {
+    $set.done = false;
+    Object.assign($unset, { doneBy: "", doneByGuest: "", doneAt: "", notFound: "" });
+  }
   return { ...(Object.keys($set).length && { $set }), ...(Object.keys($unset).length && { $unset }) };
 }
 

@@ -1,11 +1,12 @@
 "use client";
 
-// Home page body: two tabs, "My folders" (create, rename, change status,
-// delete) and "Shared with me" (folders others shared, with who shared them
-// and what I may do). Tab and status filter live in the URL
-// (/?tab=shared&status=pending) so refresh and the Back button keep them.
+// Home page body: one list of my lists (create, rename, change status,
+// delete) and lists shared with me (marked with who shared them and what I
+// may do), newest first. The status filter lives in the URL
+// (/?status=pending) so refresh and the Back button keep it.
+// A whole card opens its list; the card's own buttons sit above that link.
 // Live: listens on my user channel, so card progress updates as anyone
-// ticks items, and the shared tab refreshes when I gain or lose a folder.
+// ticks items, and the page refreshes when I gain or lose a shared list.
 // Instant: the cards last loaded show at once, then the server's answer replaces them.
 // Offline: shows those same cards (kept by lib/offlineHome.ts). Lists
 // saved offline, and lists made offline, open right here (?list=<path>,
@@ -30,15 +31,14 @@ import {
   CloudOff,
   CloudUpload,
   Eye,
-  Inbox,
   LayoutList,
   ListPlus,
   PartyPopper,
   Pencil,
   Pin,
+  Share2,
   SquareCheck,
   Trash2,
-  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -61,7 +61,7 @@ import {
 } from "@/lib/constants";
 import { isAutoSaveOn, setAutoSave } from "@/lib/offlineAuto";
 import { getFolderChanges, queueFolderChange, withFolderChange } from "@/lib/offlineFolders";
-import { getCachedFolders, saveCachedFolders } from "@/lib/offlineHome";
+import { getCachedHomeFolders, mergeHomeFolders, saveCachedFolders } from "@/lib/offlineHome";
 import {
   createOfflineList,
   getOfflineList,
@@ -77,15 +77,12 @@ import { cachePageForOffline, isPageCached, OFFLINE_SYNCED_EVENT, requestSyncNow
 import ProgressBar from "@/components/ProgressBar";
 import ReminderButton from "@/components/ReminderButton";
 import StatusBadge from "@/components/StatusBadge";
-import type {
-  FolderCounts,
-  FolderDTO,
-  FolderListResponse,
-  FolderProgressEvent,
-  FolderScope,
-  FolderSummaryDTO,
-  ReminderDTO,
-} from "@/types";
+import type { FolderCounts, FolderDTO, FolderListResponse, FolderProgressEvent, FolderSummaryDTO, ReminderDTO } from "@/types";
+
+/** My lists and lists shared with me, already merged. */
+interface HomeData {
+  folders: FolderSummaryDTO[];
+}
 
 /** A status, every list, or only the ones I pinned. */
 type Filter = FolderStatus | "all" | "pinned";
@@ -168,32 +165,35 @@ export default function FolderList() {
   // Ignore unknown values in the URL instead of showing an error.
   const rawStatus = searchParams.get("status");
   const filter: Filter = isFolderStatus(rawStatus) || rawStatus === "pinned" ? rawStatus : "all";
-  const tab: FolderScope = searchParams.get("tab") === "shared" ? "shared" : "mine";
   // A list opened in place (offline copy, or a list made offline).
   const openPath = searchParams.get("list");
 
-  // Server data for one tab: every folder in it; the status filter is applied here.
-  const [data, setData] = useState<FolderListResponse | null>(null);
-  const [dataTab, setDataTab] = useState<FolderScope | null>(null);
+  // Server data: every list I can see; the status filter is applied here.
+  const [data, setData] = useState<HomeData | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   // The last load failed for lack of network (the browser may still say "online").
   const [unreachable, setUnreachable] = useState(false);
   const offline = !online || unreachable;
 
-  const fetchFolders = useCallback(() => apiFetch<FolderListResponse>(`/api/folders?scope=${tab}`), [tab]);
-  const show = useCallback(
-    (res: FolderListResponse) => {
-      setData(res);
-      setDataTab(tab);
-      setUnreachable(false);
-      saveCachedFolders(tab, res.folders);
-    },
-    [tab]
+  // Two calls, so each scope keeps its own offline cache (lib/offlineAuto.ts fills the same ones).
+  const fetchFolders = useCallback(
+    () =>
+      Promise.all([
+        apiFetch<FolderListResponse>("/api/folders?scope=mine"),
+        apiFetch<FolderListResponse>("/api/folders?scope=shared"),
+      ]),
+    []
   );
+  const show = useCallback(([mine, shared]: [FolderListResponse, FolderListResponse]) => {
+    setData({ folders: mergeHomeFolders(mine.folders, shared.folders) });
+    setUnreachable(false);
+    saveCachedFolders("mine", mine.folders);
+    saveCachedFolders("shared", shared.folders);
+  }, []);
 
-  // Load when the tab changes, and again when the connection comes back.
-  // `cancelled` drops a slow response for an old tab so it can't overwrite the newer one.
+  // Load now, and again when the connection comes back.
+  // `cancelled` drops a slow response so it can't overwrite a newer one.
   useEffect(() => {
     if (!online) return;
     let cancelled = false;
@@ -239,7 +239,7 @@ export default function FolderList() {
       [EVENTS.folderProgress]: (event) => {
         const p = event as FolderProgressEvent;
         if (p.deleted) return refresh(); // card gone, counts change
-        // All done: the server moved it to "completed", so its badge, filter and tab counts change.
+        // All done: the server moved it to "completed", so its badge, filter and counts change.
         if (p.itemCount > 0 && p.doneCount === p.itemCount) return refresh();
         setData((prev) =>
           prev && {
@@ -267,7 +267,7 @@ export default function FolderList() {
         pushParams(params, true);
       }
       // A new list stops being a local card now: keep its card until the reload brings the real one.
-      const created = from && tab === "mine" ? getOfflineList(path) : null;
+      const created = from ? getOfflineList(path) : null;
       if (created) {
         const id = path.slice("/folders/".length);
         const { folder } = localCard(created);
@@ -277,7 +277,7 @@ export default function FolderList() {
     };
     window.addEventListener(OFFLINE_SYNCED_EVENT, onSync);
     return () => window.removeEventListener(OFFLINE_SYNCED_EVENT, onSync);
-  }, [refresh, tab]);
+  }, [refresh]);
 
   // Online, a saved list opens on its own page (live, with everything); only lists made offline stay here.
   useEffect(() => {
@@ -285,24 +285,25 @@ export default function FolderList() {
   }, [openPath, offline, router]);
 
   // Updates one URL param (null removes it), keeping the others.
-  function setParam(key: "status" | "tab" | "list", value: string | null) {
+  function setParam(key: "status" | "list", value: string | null) {
     const params = new URLSearchParams(searchParams);
     if (value === null) params.delete(key);
     else params.set(key, value);
+    // Old links (/?tab=shared) still work; the tab itself is gone.
+    params.delete("tab");
     pushParams(params);
   }
   const setFilter = (value: Filter) => setParam("status", value === "all" ? null : value);
-  const setTab = (value: FolderScope) => setParam("tab", value === "mine" ? null : value);
 
   // Nothing is read from storage on the server or while hydrating.
   const localLists = offlineVersion < 0 ? [] : listOfflineLists().filter((l) => l.created);
-  // This tab's server answer, else (offline, or still loading) the cards saved last time.
-  const loadedFolders = !offline && dataTab === tab ? (data?.folders ?? null) : null;
-  const serverFolders = loadedFolders ?? (offlineVersion < 0 ? null : getCachedFolders(tab)?.folders ?? null);
+  // The server's answer, else (offline, or still loading) the cards saved last time.
+  const loadedFolders = !offline ? (data?.folders ?? null) : null;
+  const serverFolders = loadedFolders ?? (offlineVersion < 0 ? null : getCachedHomeFolders()?.folders ?? null);
   // Folder changes made offline show until they are sent.
   const folderChanges = offlineVersion < 0 ? {} : getFolderChanges();
   const cards: Card[] = [
-    ...(tab === "mine" ? localLists.map(localCard) : []),
+    ...localLists.map(localCard),
     ...(serverFolders ?? [])
       .filter((f) => !folderChanges[f.id]?.deleted)
       .map((f) => serverCard(withFolderChange(f, folderChanges[f.id]), offline)),
@@ -312,12 +313,17 @@ export default function FolderList() {
     filter === "all" ? cards : cards.filter((c) => (filter === "pinned" ? c.folder.pinned : c.folder.status === filter));
   // Pinned first; otherwise the server's order (newest first). sort() is stable, so that order holds inside each part.
   const visible = [...filtered].sort((a, b) => Number(b.folder.pinned === true) - Number(a.folder.pinned === true));
-  // Counted from the cards (every folder in this tab), so queued changes count at once.
+  // Counted from the cards (every list I can see), so queued changes count at once.
   const counts = serverFolders || localLists.length > 0 ? countByStatus(cards.map((c) => c.folder)) : null;
 
-  /** True if another list on "My lists" has this name (any case, like the server). Only my own lists are renamed / created. */
+  /** True if another list of MINE has this name (any case, like the server). Shared lists may share a name with mine. */
   const nameTaken = (typed: string, exceptId?: string) =>
-    cards.some((c) => c.folder.id !== exceptId && c.folder.name.trim().toLowerCase() === typed.trim().toLowerCase());
+    cards.some(
+      (c) =>
+        c.folder.role === "owner" &&
+        c.folder.id !== exceptId &&
+        c.folder.name.trim().toLowerCase() === typed.trim().toLowerCase()
+    );
 
   async function createFolder(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -414,35 +420,14 @@ export default function FolderList() {
     ...FOLDER_STATUSES,
   ];
 
-  const tabs: { value: FolderScope; label: string; icon: LucideIcon }[] = [
-    { value: "mine", label: "My lists", icon: LayoutList },
-    { value: "shared", label: "Shared with me", icon: Users },
-  ];
-
-  const savedAt = offline && offlineVersion >= 0 ? getCachedFolders(tab)?.savedAt : undefined;
+  const savedAt = offline && offlineVersion >= 0 ? getCachedHomeFolders()?.savedAt : undefined;
 
   return (
     <div>
-      <h1 className="mb-4 flex items-center gap-2 text-2xl font-semibold">
+      <h1 className="mb-6 flex items-center gap-2 text-2xl font-semibold">
         <LayoutList className="size-6 text-primary" aria-hidden />
         Your lists
       </h1>
-      <div className="mb-6 flex gap-1 border-b border-border" role="tablist" aria-label="Lists">
-        {tabs.map((t) => (
-          <button
-            key={t.value}
-            role="tab"
-            aria-selected={tab === t.value}
-            onClick={() => setTab(t.value)}
-            className={`-mb-px flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
-              tab === t.value ? "border-primary text-primary" : "border-transparent text-muted hover:text-fg"
-            }`}
-          >
-            <t.icon className="icon-nudge" aria-hidden />
-            {t.label}
-          </button>
-        ))}
-      </div>
 
       {offline && (
         <div className="card mb-6 flex animate-fade-up items-start gap-3 border-primary/40">
@@ -457,21 +442,19 @@ export default function FolderList() {
         </div>
       )}
 
-      {tab === "mine" && (
-        <form onSubmit={createFolder} className="mb-6 flex flex-wrap gap-2">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="New list name (e.g. Market, Oct)"
-            maxLength={60}
-            className="input min-w-0 flex-1"
-          />
-          <button className="btn-primary w-full sm:w-auto">
-            <ListPlus className="icon-nudge font-bold" aria-hidden />
-            Add List
-          </button>
-        </form>
-      )}
+      <form onSubmit={createFolder} className="mb-6 flex flex-wrap gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="New list name (e.g. Market, Oct)"
+          maxLength={60}
+          className="input min-w-0 flex-1"
+        />
+        <button className="btn-primary w-full sm:w-auto">
+          <ListPlus className="icon-nudge font-bold" aria-hidden />
+          Add List
+        </button>
+      </form>
 
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filter by status">
         {chips.map((chip) => {
@@ -513,19 +496,13 @@ export default function FolderList() {
       {!offline && !serverFolders && !error && <Loading />}
       {(serverFolders || offline) && visible.length === 0 && (
         <div className="card flex animate-fade-up flex-col items-center gap-3 py-10 text-center text-muted">
-          {tab === "mine" ? (
-            <ClipboardList className="size-10 animate-float text-primary/70" aria-hidden />
-          ) : (
-            <Inbox className="size-10 animate-float text-accent/70" aria-hidden />
-          )}
+          <ClipboardList className="size-10 animate-float text-primary/70" aria-hidden />
           <p>
             {filter === "pinned"
               ? "No pinned lists. Tap the pin on a list to keep it here and at the top."
               : filter !== "all"
-              ? "No lists with this status."
-              : tab === "mine"
-                ? "No lists yet. Create your first one above."
-                : "Nothing shared with you yet. When someone shares a list with you, it shows up here."}
+                ? "No lists with this status."
+                : "No lists yet. Create your first one above. Lists others share with you show up here too."}
           </p>
         </div>
       )}
@@ -552,6 +529,9 @@ export default function FolderList() {
   );
 }
 
+/** A card's own button or input: above the card-wide link, so pressing it doesn't open the list. */
+const CONTROL = "relative z-10";
+
 interface FolderCardProps {
   folder: FolderSummaryDTO;
   onUpdate: (changes: Partial<Pick<FolderDTO, "name" | "status">>) => Promise<boolean>;
@@ -571,10 +551,13 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(folder.name);
 
-  const titleClass = "group flex min-w-0 items-center gap-2 text-lg font-semibold wrap-break-word hover:text-primary";
+  // `after:` stretches the title's link over the whole card, so a tap anywhere opens the list.
+  // The card's buttons are `relative z-10` (CONTROL), so they sit above it and keep working.
+  const titleClass =
+    "flex min-w-0 items-center gap-2 text-lg font-semibold wrap-break-word group-hover/card:text-primary after:absolute after:inset-0 after:rounded-lg";
   const title = (
     <>
-      <ClipboardList className="size-5 shrink-0 text-primary transition-transform duration-200 group-hover:-rotate-6" aria-hidden />
+      <ClipboardList className="size-5 shrink-0 text-primary transition-transform duration-200 group-hover/card:-rotate-6" aria-hidden />
       <span className={`min-w-0 ${getListFont(folder.font).className}`}>{folder.name}</span>
     </>
   );
@@ -588,10 +571,10 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
   return (
     // The list's own background and font, as set by its owner.
     <li
-      className={`card flex animate-fade-up flex-col gap-3 transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/40 ${getListBackground(folder.background).className}`}
+      className={`card group/card relative flex animate-fade-up flex-col gap-3 transition-[translate,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/40 ${open !== null ? "cursor-pointer" : ""} ${getListBackground(folder.background).className}`}
     >
       {editing ? (
-        <form onSubmit={save} className="flex gap-2">
+        <form onSubmit={save} className={`${CONTROL} flex gap-2`}>
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -636,7 +619,7 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
             {onPin ? (
               <button
                 onClick={onPin}
-                className={`link ${folder.pinned ? "text-primary hover:text-primary-hover" : "text-muted"}`}
+                className={`link ${CONTROL} ${folder.pinned ? "text-primary hover:text-primary-hover" : "text-muted"}`}
                 title={folder.pinned ? "Unpin" : "Pin to top"}
                 aria-pressed={folder.pinned === true}
               >
@@ -675,11 +658,15 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
       )}
       {syncError && <ErrorText message={syncError} />}
 
+      {/* Mine and shared lists sit together, so a shared one says so up front, with who shared it. */}
       {folder.sharedBy && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex items-center gap-1 text-muted">
-            <Users className="size-3.5" aria-hidden />
-            Shared by <span className="text-accent">{folder.sharedBy.name}</span>
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs text-accent"
+            title={`Shared with you by ${folder.sharedBy.name}`}
+          >
+            <Share2 className="size-3.5" aria-hidden />
+            Shared by <span className="font-medium">{folder.sharedBy.name}</span>
           </span>
           <PermissionBadges canCheck={folder.canCheck} canEdit={folder.canEdit} />
         </div>
@@ -703,7 +690,7 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
           <select
             value={folder.status}
             onChange={(e) => onUpdate({ status: e.target.value as FolderStatus })}
-            className="input py-1 text-sm"
+            className={`input ${CONTROL} py-1 text-sm`}
             aria-label={`Status of ${folder.name}`}
           >
             {FOLDER_STATUSES.map((s) => (
@@ -713,7 +700,7 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
             ))}
           </select>
           {!editing && (
-            <div className="flex gap-3">
+            <div className={`${CONTROL} flex gap-3`}>
               <button onClick={() => setEditing(true)} className="link" title="Rename">
                 <Pencil className="icon-nudge" aria-hidden />
                 <span className="sr-only">Rename</span>
@@ -733,7 +720,9 @@ function FolderCard({ folder, onUpdate, onDelete, onReminder, onPin, open, local
         </span>
         {/* Saving a reminder needs the server, so not offline or before the list exists there. */}
         {!local && !offline && (
-          <ReminderButton folderId={folder.id} listName={folder.name} initial={folder.reminder ?? null} onChange={onReminder} />
+          <div className={CONTROL}>
+            <ReminderButton folderId={folder.id} listName={folder.name} initial={folder.reminder ?? null} onChange={onReminder} />
+          </div>
         )}
       </div>
     </li>

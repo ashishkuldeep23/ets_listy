@@ -15,6 +15,8 @@ export interface ISavedItem {
   quantity?: number;
   description?: string;
   url?: string;
+  /** false = no tick box (a note-like item). Unset = true, so items made before this field keep theirs. */
+  checklist?: boolean;
   /**
    * Lower-cased name and category. Together with owner they identify a saved
    * item, so "Milk"/"Dairy" and "milk"/"dairy" are the same one (no duplicates).
@@ -35,6 +37,7 @@ const savedItemSchema = new mongoose.Schema<ISavedItem>(
     quantity: { type: Number, min: 0, max: LIMITS.ITEM_QUANTITY_MAX },
     description: { type: String, trim: true, maxlength: LIMITS.ITEM_DESCRIPTION_MAX },
     url: { type: String, trim: true, maxlength: LIMITS.ITEM_URL_MAX },
+    checklist: { type: Boolean },
     nameKey: { type: String, required: true },
     categoryKey: { type: String, default: "" },
   },
@@ -65,6 +68,7 @@ export function serializeSavedItem(item: ISavedItem & { _id: Types.ObjectId }): 
     quantity: item.quantity ?? null,
     description: item.description ?? null,
     url: item.url ?? null,
+    checklist: item.checklist !== false,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

@@ -277,3 +277,27 @@ describe("cleanItemUrl", () => {
     expect(validateUpdateItem({ url: "javascript:void(0)" }).ok).toBe(false);
   });
 });
+
+describe("checklist (tick box on / off)", () => {
+  it("is left out unless sent, and kept as true / false", () => {
+    expect(validateCreateItem({ name: "A" })).toEqual({ ok: true, value: { fields: { name: "A" }, saveToProfile: false } });
+    expect(validateCreateItem({ name: "A", checklist: false })).toEqual({
+      ok: true,
+      value: { fields: { name: "A", checklist: false }, saveToProfile: false },
+    });
+    expect(validateUpdateItem({ checklist: true })).toEqual({ ok: true, value: { checklist: true } });
+  });
+
+  it("rejects anything but a boolean", () => {
+    for (const checklist of ["false", 0, 1, null, {}, []]) {
+      expect(validateCreateItem({ name: "A", checklist }).ok).toBe(false);
+      expect(validateUpdateItem({ checklist }).ok).toBe(false);
+    }
+  });
+
+  it("is a saved-item field too", () => {
+    expect(validateCreateSavedItem({ name: "A", checklist: false })).toEqual({ ok: true, value: { name: "A", checklist: false } });
+    expect(validateUpdateSavedItem({ checklist: false })).toEqual({ ok: true, value: { checklist: false } });
+    expect(validateUpdateSavedItem({ checklist: "no" }).ok).toBe(false);
+  });
+});

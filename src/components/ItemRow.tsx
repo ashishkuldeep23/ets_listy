@@ -3,12 +3,15 @@
 // One item in a folder: "not found" mark, tick box, details, edit / delete,
 // and a bookmark to save it to my profile (e.g. from a list someone shared with me).
 // Tapping the item's name ticks it too (it is the tick box's label).
+// An item with its checklist turned off has no tick box (and no "not found"):
+// a dot stands in its place, and it stays "not done" in the progress.
 
 import { useId, useState } from "react";
 import {
    Bookmark,
    BookmarkCheck,
    Check,
+   Dot,
    ExternalLink,
    LoaderCircle,
    PackageX,
@@ -55,6 +58,9 @@ export default function ItemRow({
    const [editing, setEditing] = useState(false);
    const checkboxId = useId();
    const [saving, setSaving] = useState(false);
+   // Missing on copies saved before the option existed: those have a tick box.
+   const hasTickBox = item.checklist !== false;
+   const showNotFound = onToggleNotFound && hasTickBox;
 
    async function saveToProfile() {
       if (!onSaveToProfile || saving || saved) return;
@@ -87,29 +93,36 @@ export default function ItemRow({
          {/* A real checkbox (keyboard + screen readers), drawn as a round golden tick that pops in. */}
 
          <div className="flex flex-1 items-start gap-3">
-            <span className="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
-               <input
-                  id={checkboxId}
-                  type="checkbox"
-                  checked={item.done && !item.notFound}
-                  onChange={onToggle}
-                  disabled={!canCheck}
-                  aria-label={`Mark ${item.name} as ${item.done ? "not done" : "done"}`}
-                  className="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-border transition-[color,background-color,border-color,scale] duration-150 outline-none not-disabled:active:scale-85 checked:border-primary checked:bg-primary hover:border-primary focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
-               />
-               <Check
-                  className="pointer-events-none absolute size-3.5 scale-0 text-on-primary transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] peer-checked:scale-100"
-                  strokeWidth={3}
-                  aria-hidden
-               />
-            </span>
+            {hasTickBox ? (
+               <span className="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
+                  <input
+                     id={checkboxId}
+                     type="checkbox"
+                     checked={item.done && !item.notFound}
+                     onChange={onToggle}
+                     disabled={!canCheck}
+                     aria-label={`Mark ${item.name} as ${item.done ? "not done" : "done"}`}
+                     className="peer size-5 cursor-pointer appearance-none rounded-full border-2 border-border transition-[color,background-color,border-color,scale] duration-150 outline-none not-disabled:active:scale-85 checked:border-primary checked:bg-primary hover:border-primary focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+                  <Check
+                     className="pointer-events-none absolute size-3.5 scale-0 text-on-primary transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] peer-checked:scale-100"
+                     strokeWidth={3}
+                     aria-hidden
+                  />
+               </span>
+            ) : (
+               // Same width as the tick box, so names stay lined up.
+               <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center" title="No tick box">
+                  <Dot className="size-5 text-muted" aria-hidden />
+               </span>
+            )}
 
             <div className="min-w-0 flex-1">
                <div className="flex flex-wrap items-center gap-2">
                   {/* A label, so a tap on the name works the tick box (and does nothing when it is disabled). */}
                   <label
-                     htmlFor={checkboxId}
-                     className={`wrap-break-word transition-colors ${canCheck ? "cursor-pointer select-none" : ""} ${
+                     htmlFor={hasTickBox ? checkboxId : undefined}
+                     className={`wrap-break-word transition-colors ${canCheck && hasTickBox ? "cursor-pointer select-none" : ""} ${
                         item.notFound
                            ? "text-danger line-through decoration-2"
                            : item.done
@@ -163,7 +176,7 @@ export default function ItemRow({
             </div>
          </div>
 
-         {(canEdit || onSaveToProfile || onToggleNotFound) && (
+         {(canEdit || onSaveToProfile || showNotFound) && (
             <div className="flex justify-end shrink-0 gap-3 text-sm">
                {/* "Couldn't get it": a red cross, also a real checkbox. It counts as done so nothing is left hanging. */}
                {onSaveToProfile && (
@@ -214,7 +227,7 @@ export default function ItemRow({
                      </button>
                   </>
                )}
-               {onToggleNotFound && (
+               {showNotFound && (
                   <span className="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
                      <input
                         type="checkbox"

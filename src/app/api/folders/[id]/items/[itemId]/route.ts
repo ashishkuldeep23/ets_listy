@@ -17,7 +17,8 @@ type Ctx = RouteContext<"/api/folders/[id]/items/[itemId]">;
 
 const NOT_FOUND = "Item not found";
 
-// PATCH /api/folders/:id/items/:itemId: any of { name, category, price, priceUnit, quantity, description, group }; null clears a field.
+// PATCH /api/folders/:id/items/:itemId: any of { name, category, price, priceUnit, quantity, description, url, group, checklist };
+// null clears a field. checklist: false also unticks the item.
 export async function PATCH(request: Request, ctx: Ctx): Promise<Response> {
   try {
     const user = await requireUser(request);
@@ -61,6 +62,8 @@ export async function PATCH(request: Request, ctx: Ctx): Promise<Response> {
     }
     const dto = serializeItem(item);
     await publishFolderEvent(id, EVENTS.itemUpdated, { item: dto }, getSocketId(request));
+    // Turning the checklist off unticks it, so the done count may have dropped.
+    if (fields.checklist === false) await publishFolderProgress(access.folder._id);
     return Response.json(dto);
   } catch (err) {
     return serverError(err);

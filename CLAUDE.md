@@ -126,7 +126,7 @@ src/
     ChatToasts.tsx           # toasts for new messages in my lists, except on that list's own page
     ViewersButton.tsx        # "N viewing" pill; tap → who is here (name + email for members, guests "Anonymous")
     AuthForm.tsx             # shared login/signup form (AuthPage.tsx: server part, reads the env)
-    FolderList.tsx           # home: tabs My folders / Shared with me (?tab=shared), status chips, "Keep all lists offline";
+    FolderList.tsx           # home: my lists + shared lists together ("Shared by" pill), whole card opens the list, status chips, "Keep all lists offline";
                              #   offline: cached cards, new lists, rename/status/delete queued, ?list= opens a copy in place
     FolderView.tsx           # folder page body
     StatusBadge.tsx          # folder status label + icon (STATUS_ICONS, one per status)
@@ -137,7 +137,8 @@ src/
     PasswordInput.tsx        # password input with show/hide eye button (use for every password field)
     Loading.tsx              # spinner + "Loading…"
     ProgressBar.tsx          # "3 / 10 done" bar
-    ItemForm.tsx             # add / edit item (name required, rest optional)
+    ItemForm.tsx             # add / edit item (name required, rest optional); "Check on" = checklist (tick box), default on;
+                             #   off: no tick box, still counted as not done (toggle routes answer 400); saved items keep it too
     ItemRow.tsx              # one item: tick, details, edit, delete
     GroupSection.tsx         # collapsible group of items + rename
     Combobox.tsx             # input + suggestion dropdown (groups, price units, people)

@@ -303,3 +303,60 @@ describe("duplicate item names", () => {
     expect((await items.create(cookie, nov.id, { name: "Milk" })).status).toBe(201);
   });
 });
+
+describe("checklist (tick box on / off)", () => {
+  it("is on by default and can be turned off when creating", async () => {
+    const { cookie } = await createUserAndCookie();
+    const folder = await newFolder(cookie);
+    expect((await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Milk" }))).checklist).toBe(true);
+    const note = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Bring bag", checklist: false }));
+    expect(note.checklist).toBe(false);
+    expect((await items.create(cookie, folder.id, { name: "X", checklist: "no" })).status).toBe(400);
+  });
+
+  it("an item without a tick box can't be ticked, and still counts as not done", async () => {
+    const { cookie } = await createUserAndCookie();
+    const folder = await newFolder(cookie);
+    const milk = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Milk" }));
+    const note = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Bring bag", checklist: false }));
+
+    const res = await items.toggle(cookie, folder.id, note.id, true);
+    expect(res.status).toBe(400);
+    expect(await json<{ error: string }>(res)).toEqual({ error: "This item has no tick box" });
+    expect((await items.notFound(cookie, folder.id, note.id, true)).status).toBe(400);
+
+    // Ticking everything that has a tick box doesn't complete the list: the note still counts.
+    expect((await items.toggle(cookie, folder.id, milk.id, true)).status).toBe(200);
+    const list = await json<ItemListResponse>(await items.list(cookie, folder.id));
+    expect({ total: list.total, done: list.done }).toEqual({ total: 2, done: 1 });
+    expect((await Folder.findById(folder.id).lean())?.status).not.toBe("completed");
+  });
+
+  it("turning it off unticks a done item; turning it on again allows ticking", async () => {
+    const { cookie } = await createUserAndCookie();
+    const folder = await newFolder(cookie);
+    const milk = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Milk" }));
+    await items.create(cookie, folder.id, { name: "Bread" });
+    await items.notFound(cookie, folder.id, milk.id, true);
+
+    const off = await json<ItemDTO>(await items.update(cookie, folder.id, milk.id, { checklist: false }));
+    expect(off).toMatchObject({ checklist: false, done: false, notFound: false, doneBy: null, doneAt: null });
+
+    const on = await json<ItemDTO>(await items.update(cookie, folder.id, milk.id, { checklist: true }));
+    expect(on).toMatchObject({ checklist: true, done: false });
+    expect((await items.toggle(cookie, folder.id, milk.id, true)).status).toBe(200);
+  });
+
+  it("another user can't turn it off, and a missing item is still 404", async () => {
+    const a = await createUserAndCookie({ email: "a@example.com" });
+    const b = await createUserAndCookie({ email: "b@example.com" });
+    const folder = await newFolder(a.cookie);
+    const milk = await json<ItemDTO>(await items.create(a.cookie, folder.id, { name: "Milk", checklist: false }));
+
+    expect((await items.update(b.cookie, folder.id, milk.id, { checklist: true })).status).toBe(404);
+    expect((await items.toggle(b.cookie, folder.id, milk.id, true)).status).toBe(404);
+    expect((await Item.findById(milk.id).lean())?.checklist).toBe(false);
+    const missing = new mongoose.Types.ObjectId().toString();
+    expect((await items.toggle(a.cookie, folder.id, missing, true)).status).toBe(404);
+  });
+});

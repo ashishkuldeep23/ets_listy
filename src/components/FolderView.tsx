@@ -407,6 +407,7 @@ export default function FolderView() {
             quantity,
             description,
             url,
+            checklist,
          } = item;
          await apiFetch("/api/saved-items", {
             method: "POST",
@@ -418,6 +419,7 @@ export default function FolderView() {
                quantity,
                description,
                url: url ?? null,
+               checklist: checklist !== false,
             }),
          });
          await refreshSaved();
@@ -444,6 +446,7 @@ export default function FolderView() {
          description: saved.description,
          url: saved.url,
          group,
+         checklist: saved.checklist !== false,
       });
 
    const saveItem = async (item: ItemDTO, values: ItemFormValues) => {
@@ -511,7 +514,7 @@ export default function FolderView() {
    async function leaveFolder() {
       if (
          !confirm(
-            `Leave "${folder?.name}"? It will disappear from your "Shared with me".`,
+            `Leave "${folder?.name}"? It will disappear from your lists.`,
          )
       )
          return;
@@ -521,7 +524,7 @@ export default function FolderView() {
             method: "DELETE",
          });
       });
-      if (ok) router.replace("/?tab=shared");
+      if (ok) router.replace("/");
    }
 
    const doneCount = shown.filter((i) => i.done).length;

@@ -278,6 +278,8 @@ export interface ItemFieldsInput {
   description?: string | null;
   url?: string | null;
   group?: string | null;
+  /** false = no tick box on this item (it still counts as not done). Unset/true = a normal checklist item. */
+  checklist?: boolean;
 }
 
 /** Reads the optional item fields from `body` into `out`; returns an error message or null. */
@@ -296,6 +298,7 @@ function readOptionalItemFields(body: Body, out: ItemFieldsInput): string | null
   if (url.error !== undefined) return url.error;
   const group = cleanOptionalText(body.group, "group", LIMITS.ITEM_GROUP_MAX);
   if (group.error !== undefined) return group.error;
+  if (body.checklist !== undefined && typeof body.checklist !== "boolean") return "checklist must be true or false";
 
   if (category.value !== undefined) out.category = category.value;
   if (price.value !== undefined) out.price = price.value;
@@ -304,6 +307,7 @@ function readOptionalItemFields(body: Body, out: ItemFieldsInput): string | null
   if (description.value !== undefined) out.description = description.value;
   if (url.value !== undefined) out.url = url.value;
   if (group.value !== undefined) out.group = group.value;
+  if (typeof body.checklist === "boolean") out.checklist = body.checklist;
   return null;
 }
 
@@ -313,7 +317,7 @@ export interface CreateItemInput extends ItemFieldsInput {
 
 /**
  * Body for POST /api/folders/:id/items:
- * { name, category?, price?, priceUnit?, quantity?, description?, url?, group?, saveToProfile? }.
+ * { name, category?, price?, priceUnit?, quantity?, description?, url?, group?, checklist?, saveToProfile? }.
  * `saveToProfile` is returned separately because it is not an item field.
  */
 export function validateCreateItem(body: unknown): Result<{ fields: CreateItemInput; saveToProfile: boolean }> {
@@ -407,7 +411,7 @@ export function withPriceUnitRule<T extends ItemFieldsInput>(fields: T): T {
   return fields.price === null && fields.priceUnit === undefined ? { ...fields, priceUnit: null } : fields;
 }
 
-/** Body for POST /api/saved-items: { name, category?, price?, priceUnit?, quantity?, description? }. */
+/** Body for POST /api/saved-items: { name, category?, price?, priceUnit?, quantity?, description?, url?, checklist? }. */
 export function validateCreateSavedItem(body: unknown): Result<CreateSavedItemInput> {
   const r = validateCreateItem(body);
   return r.ok ? { ok: true, value: withoutGroup(r.value.fields) } : r;

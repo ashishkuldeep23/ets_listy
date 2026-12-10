@@ -72,6 +72,7 @@
     description: i.description,
     url: i.url == null ? null : i.url,
     group: i.group,
+    checklist: i.checklist !== false,
   });
 
   function randomId() {

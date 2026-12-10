@@ -185,6 +185,8 @@ export interface ItemDTO {
   url: string | null;
   /** Group name inside the folder (e.g. "Vegetables"); null = ungrouped. */
   group: string | null;
+  /** false = shown without a tick box; it still counts in progress as not done. */
+  checklist: boolean;
   done: boolean;
   doneBy: UserRef | null;
   doneAt: string | Date | null;
@@ -228,6 +230,8 @@ export interface SavedItemDTO {
   quantity: number | null;
   description: string | null;
   url: string | null;
+  /** Carried into a list when the saved item is added: false = no tick box. */
+  checklist: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
 }

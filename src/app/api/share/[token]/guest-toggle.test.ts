@@ -157,3 +157,18 @@ describe("guest ticking via share link", () => {
     expect(last).toBe(429);
   });
 });
+
+describe("guest ticking: items without a tick box", () => {
+  it("refuses to tick an item whose checklist is off", async () => {
+    const { token, folder, a, ctx, ownerItems } = await setup();
+    const note = await json<ItemDTO>(
+      await createItem(
+        makeRequest(`/api/folders/${folder.id}/items`, { method: "POST", body: { name: "Bring bag", checklist: false }, cookie: a.cookie }),
+        ctx
+      )
+    );
+    const res = await tick(token, note.id, { done: true });
+    expect(res.status).toBe(400);
+    expect((await ownerItems()).items.find((i) => i.id === note.id)).toMatchObject({ checklist: false, done: false });
+  });
+});

@@ -5,8 +5,7 @@ import Link from "next/link";
 import CopyrightYear from "@/components/CopyrightYear";
 
 const LINKS = [
-  { href: "/", label: "My lists" },
-  { href: "/?tab=shared", label: "Shared with me" },
+  { href: "/", label: "Lists" },
   { href: "/profile", label: "Profile" },
   { href: "/feedback", label: "Feedback" },
 ];

@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getCachedFolder, getCachedFolders, getCachedSavedItems, saveCachedFolders, saveCachedSavedItems } from "@/lib/offlineHome";
+import {
+  getCachedFolder,
+  getCachedFolders,
+  getCachedHomeFolders,
+  getCachedSavedItems,
+  mergeHomeFolders,
+  saveCachedFolders,
+  saveCachedSavedItems,
+} from "@/lib/offlineHome";
 import { clearOfflineLists } from "@/lib/offlineLists";
 import { MemoryStorage } from "@/test/memoryStorage";
 import type { FolderSummaryDTO } from "@/types";
@@ -24,6 +32,38 @@ let storage: MemoryStorage;
 
 beforeEach(() => {
   storage = new MemoryStorage();
+});
+
+const at = (id: string, updatedAt: string): FolderSummaryDTO => ({ ...folder(id), updatedAt });
+
+describe("mergeHomeFolders", () => {
+  it("puts my lists and shared lists together, newest first", () => {
+    const mine = [at("a", "2026-03-01T00:00:00.000Z"), at("c", "2026-01-01T00:00:00.000Z")];
+    const shared = [at("b", "2026-02-01T00:00:00.000Z")];
+    expect(mergeHomeFolders(mine, shared).map((f) => f.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("shows a folder in both only once, and handles empty input", () => {
+    expect(mergeHomeFolders([folder("a")], [folder("a")]).map((f) => f.id)).toEqual(["a"]);
+    expect(mergeHomeFolders([], [])).toEqual([]);
+  });
+});
+
+describe("getCachedHomeFolders", () => {
+  it("merges both cached tabs and keeps the older savedAt", () => {
+    saveCachedFolders("mine", [at("a", "2026-01-01T00:00:00.000Z")], new Date("2026-10-11T10:00:00.000Z"), storage);
+    saveCachedFolders("shared", [at("b", "2026-02-01T00:00:00.000Z")], new Date("2026-10-10T10:00:00.000Z"), storage);
+    const home = getCachedHomeFolders(storage);
+    expect(home?.folders.map((f) => f.id)).toEqual(["b", "a"]);
+    expect(home?.savedAt).toBe("2026-10-10T10:00:00.000Z");
+  });
+
+  it("works with only one tab cached, and is null with none", () => {
+    expect(getCachedHomeFolders(storage)).toBeNull();
+    expect(getCachedHomeFolders(null)).toBeNull();
+    saveCachedFolders("shared", [folder("b")], NOW, storage);
+    expect(getCachedHomeFolders(storage)).toEqual({ folders: [folder("b")], savedAt: NOW.toISOString() });
+  });
 });
 
 describe("saveCachedFolders / getCachedFolders", () => {
@@ -82,6 +122,7 @@ describe("saveCachedSavedItems / getCachedSavedItems", () => {
     quantity: null,
     description: null,
     url: null,
+    checklist: true,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   });

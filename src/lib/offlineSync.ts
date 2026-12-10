@@ -119,7 +119,7 @@ const send = <T>(url: string, method: string, body?: unknown) =>
     signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
   });
 
-const fieldsOf = ({ name, category, price, priceUnit, quantity, description, url, group }: ItemDTO): OfflineItemFields => ({
+const fieldsOf = ({ name, category, price, priceUnit, quantity, description, url, group, checklist }: ItemDTO): OfflineItemFields => ({
   name,
   category,
   price,
@@ -129,6 +129,8 @@ const fieldsOf = ({ name, category, price, priceUnit, quantity, description, url
   // Copies saved before items had links have none.
   url: url ?? null,
   group,
+  // Missing on copies saved before the checklist option: those items have a tick box.
+  checklist: checklist !== false,
 });
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

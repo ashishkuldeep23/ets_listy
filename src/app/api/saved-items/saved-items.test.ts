@@ -147,3 +147,25 @@ describe("escapeRegex", () => {
     expect(new RegExp(`^${escapeRegex(".*")}$`).test("anything")).toBe(false);
   });
 });
+
+describe("saved items: checklist", () => {
+  it("keeps checklist from a list item and from the profile form, on by default", async () => {
+    const { cookie } = await createUserAndCookie();
+    const folder = await newFolder(cookie);
+    await addItem(cookie, folder.id, { name: "Bring bag", checklist: false, saveToProfile: true });
+    await saved.create(cookie, { name: "Milk" });
+
+    const byName = Object.fromEntries((await saved.list(cookie)).savedItems.map((s) => [s.name, s.checklist]));
+    expect(byName).toEqual({ "Bring bag": false, Milk: true });
+  });
+
+  it("can be changed, but only by its owner", async () => {
+    const a = await createUserAndCookie({ email: "a@example.com" });
+    const b = await createUserAndCookie({ email: "b@example.com" });
+    const milk = await json<SavedItemDTO>(await saved.create(a.cookie, { name: "Milk" }));
+
+    expect((await json<SavedItemDTO>(await saved.update(a.cookie, milk.id, { checklist: false }))).checklist).toBe(false);
+    expect((await saved.update(b.cookie, milk.id, { checklist: true })).status).toBe(404);
+    expect((await saved.update(a.cookie, milk.id, { checklist: "yes" })).status).toBe(400);
+  });
+});
