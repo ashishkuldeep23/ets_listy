@@ -6,7 +6,8 @@ import { ShareLink, newShareToken } from "@/models/ShareLink";
 import type { ShareLinkResponse } from "@/types";
 
 // POST /api/folders/:id/share-link/reset → { link } with a new token.
-// The old URL stops working at once; people who already joined keep access.
+// The old URL (and the members' view-only URL) stops working at once; people who
+// already joined keep access. Members get a new view-only URL next time they ask.
 // Owner only.
 
 type Ctx = RouteContext<"/api/folders/[id]/share-link/reset">;
@@ -23,7 +24,7 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
 
     const link = await ShareLink.findOneAndUpdate(
       { folder: access.folder._id },
-      { $set: { token: newShareToken() } },
+      { $set: { token: newShareToken() }, $unset: { viewToken: "" } },
       { returnDocument: "after" }
     ).lean();
     if (!link) return jsonError("This list has no share link yet", 404);

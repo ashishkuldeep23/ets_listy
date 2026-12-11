@@ -314,7 +314,7 @@ describe("checklist (tick box on / off)", () => {
     expect((await items.create(cookie, folder.id, { name: "X", checklist: "no" })).status).toBe(400);
   });
 
-  it("an item without a tick box can't be ticked, and still counts as not done", async () => {
+  it("an item without a tick box can't be ticked, and is left out of progress", async () => {
     const { cookie } = await createUserAndCookie();
     const folder = await newFolder(cookie);
     const milk = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Milk" }));
@@ -325,11 +325,41 @@ describe("checklist (tick box on / off)", () => {
     expect(await json<{ error: string }>(res)).toEqual({ error: "This item has no tick box" });
     expect((await items.notFound(cookie, folder.id, note.id, true)).status).toBe(400);
 
-    // Ticking everything that has a tick box doesn't complete the list: the note still counts.
+    // Progress counts only items with a tick box, so ticking Milk completes the list.
     expect((await items.toggle(cookie, folder.id, milk.id, true)).status).toBe(200);
     const list = await json<ItemListResponse>(await items.list(cookie, folder.id));
-    expect({ total: list.total, done: list.done }).toEqual({ total: 2, done: 1 });
+    expect({ total: list.total, done: list.done }).toEqual({ total: 1, done: 1 });
+    expect(list.items).toHaveLength(2);
+    expect((await Folder.findById(folder.id).lean())?.status).toBe("completed");
+  });
+
+  it("home cards count checklist items only (0 when there are none)", async () => {
+    const { cookie } = await createUserAndCookie();
+    const notes = await newFolder(cookie, "Notes");
+    const shop = await newFolder(cookie, "Shop");
+    await items.create(cookie, notes.id, { name: "Bring bag", checklist: false });
+    const milk = await json<ItemDTO>(await items.create(cookie, shop.id, { name: "Milk" }));
+    await items.create(cookie, shop.id, { name: "Note", checklist: false });
+    await items.toggle(cookie, shop.id, milk.id, true);
+
+    const res = await json<FolderListResponse>(await listFolders(makeRequest("/api/folders", { cookie })));
+    const card = (id: string) => res.folders.find((f) => f.id === id);
+    expect(card(notes.id)).toMatchObject({ itemCount: 0, doneCount: 0 });
+    expect(card(shop.id)).toMatchObject({ itemCount: 1, doneCount: 1 });
+    // No checklist items: never "all done", so it isn't completed.
+    expect((await Folder.findById(notes.id).lean())?.status).not.toBe("completed");
+  });
+
+  it("turning it off on the last unticked item completes the list", async () => {
+    const { cookie } = await createUserAndCookie();
+    const folder = await newFolder(cookie);
+    const milk = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Milk" }));
+    const bread = await json<ItemDTO>(await items.create(cookie, folder.id, { name: "Bread" }));
+    await items.toggle(cookie, folder.id, milk.id, true);
     expect((await Folder.findById(folder.id).lean())?.status).not.toBe("completed");
+
+    expect((await items.update(cookie, folder.id, bread.id, { checklist: false })).status).toBe(200);
+    expect((await Folder.findById(folder.id).lean())?.status).toBe("completed");
   });
 
   it("turning it off unticks a done item; turning it on again allows ticking", async () => {

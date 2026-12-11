@@ -25,7 +25,7 @@ import { usePresence } from "@/hooks/usePresence";
 import { ApiError, apiFetch } from "@/lib/apiClient";
 import { getListFont } from "@/lib/constants";
 import { formatRupees } from "@/lib/format";
-import { computeTotals, groupItems } from "@/lib/totals";
+import { checklistProgress, computeTotals, groupItems } from "@/lib/totals";
 import type { ItemDTO, PublicShareResponse } from "@/types";
 
 const noop = () => {};
@@ -131,6 +131,7 @@ export default function PublicListView({ token }: { token: string }) {
   const next = encodeURIComponent(`/share/${token}`);
   const { list, items, canCheck } = data;
   const totals = computeTotals(items);
+  const progress = checklistProgress(items);
 
   return (
     // Bottom padding keeps the last card clear of the chat button.
@@ -180,9 +181,13 @@ export default function PublicListView({ token }: { token: string }) {
           />
         </div>
       </div>
-      <div className="mt-2 mb-6">
-        <ProgressBar done={items.filter((i) => i.done).length} total={items.length} />
-      </div>
+      {progress.total > 0 ? (
+        <div className="mt-2 mb-6">
+          <ProgressBar done={progress.done} total={progress.total} />
+        </div>
+      ) : (
+        <div className="mb-4" />
+      )}
       <ErrorText message={toggleError} className="mb-4" />
 
       {items.length === 0 ? (
@@ -196,8 +201,7 @@ export default function PublicListView({ token }: { token: string }) {
             <GroupSection
               key={key || "__ungrouped"}
               name={key || null}
-              done={sectionItems.filter((i) => i.done).length}
-              total={sectionItems.length}
+              {...checklistProgress(sectionItems)}
               canEdit={false}
               onRename={cannotRename}
             >

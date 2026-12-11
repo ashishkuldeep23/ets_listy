@@ -4,7 +4,7 @@ import { getClientIp, rateLimit } from "@/lib/rateLimit";
 import { jsonError, serverError, tooManyRequests } from "@/lib/http";
 import { Folder } from "@/models/Folder";
 import { Share, normalizePermissions } from "@/models/Share";
-import { ShareLink, isShareTokenShape } from "@/models/ShareLink";
+import { findEnabledShareLink, isShareTokenShape } from "@/models/ShareLink";
 import { publishFolderAccess } from "@/lib/realtime";
 import type { AcceptShareResponse } from "@/types";
 
@@ -29,7 +29,7 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
     const { token } = await ctx.params;
     if (!isShareTokenShape(token)) return jsonError(INVALID, 404);
 
-    const link = await ShareLink.findOne({ token, enabled: true }).lean();
+    const link = await findEnabledShareLink(token);
     if (!link) return jsonError(INVALID, 404);
     const folder = await Folder.findById(link.folder).select("owner").lean();
     if (!folder) return jsonError(INVALID, 404);

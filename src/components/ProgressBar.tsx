@@ -1,5 +1,7 @@
 // "3 / 10 done" with a thin golden bar. Used on folder cards and the folder page.
+// Counts checklist items only; with none (total 0) there's nothing to show, so it renders nothing.
 export default function ProgressBar({ done, total, size = "md" }: { done: number; total: number; size?: "sm" | "md" }) {
+  if (total === 0) return null;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   return (
     <div className="flex items-center gap-2">

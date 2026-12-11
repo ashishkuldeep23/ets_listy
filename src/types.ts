@@ -85,6 +85,7 @@ export type FolderCounts = Record<FolderStatus | "all", number>;
 
 /** Folder card on the home page: the folder, what I may do, and item progress. */
 export interface FolderSummaryDTO extends FolderDTO, FolderPermissions {
+  /** Checklist items only (items with a tick box); 0 = no progress to show. */
   itemCount: number;
   doneCount: number;
   /** My own reminder for it. Missing on cards saved on this device before this existed. */
@@ -141,6 +142,11 @@ export interface ShareLinkResponse {
   link: ShareLinkDTO | null;
 }
 
+/** POST /api/folders/:id/share-link/view: a view-only link any member can pass on. */
+export interface ViewLinkResponse {
+  url: string;
+}
+
 /** A user found by GET /api/users/search, to invite to a list. */
 export interface UserSearchResult extends UserRef {
   email: string;
@@ -185,7 +191,7 @@ export interface ItemDTO {
   url: string | null;
   /** Group name inside the folder (e.g. "Vegetables"); null = ungrouped. */
   group: string | null;
-  /** false = shown without a tick box; it still counts in progress as not done. */
+  /** false = shown without a tick box; left out of progress (done / total). */
   checklist: boolean;
   done: boolean;
   doneBy: UserRef | null;

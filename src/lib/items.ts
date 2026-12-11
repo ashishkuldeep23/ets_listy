@@ -18,7 +18,7 @@ export function toItemUpdate(fields: ItemFieldsInput) {
     if (value === null) $unset[key] = "";
     else if (value !== undefined) $set[key] = value;
   }
-  // No tick box means it can't stay ticked: it goes back to "not done" (still counted in progress).
+  // No tick box means it can't stay ticked: it goes back to "not done" (and leaves the progress count).
   if (fields.checklist === false) {
     $set.done = false;
     Object.assign($unset, { doneBy: "", doneByGuest: "", doneAt: "", notFound: "" });
@@ -48,25 +48,29 @@ export async function existingGroupName(
   return found?.group ?? group;
 }
 
-/** { total, done } item counts for one folder. */
+// Progress counts only items with a tick box: one with the checklist off can never be done,
+// so counting it would keep a list from ever reaching "all done". Missing = an older item = on.
+const CHECKLIST_ONLY = { checklist: { $ne: false } };
+
+/** { total, done } counts of a folder's checklist items (items with a tick box). */
 export async function countItems(folderId: Types.ObjectId): Promise<{ total: number; done: number }> {
   const [total, done] = await Promise.all([
-    Item.countDocuments({ folder: folderId }),
-    Item.countDocuments({ folder: folderId, done: true }),
+    Item.countDocuments({ folder: folderId, ...CHECKLIST_ONLY }),
+    Item.countDocuments({ folder: folderId, ...CHECKLIST_ONLY, done: true }),
   ]);
   return { total, done };
 }
 
 /**
- * Item counts for many folders in ONE query (not one per folder).
- * Folders with no items are missing from the map; treat them as 0.
+ * Checklist item counts for many folders in ONE query (not one per folder).
+ * Folders with no checklist items are missing from the map; treat them as 0.
  */
 export async function countItemsByFolder(
   folderIds: Types.ObjectId[]
 ): Promise<Map<string, { itemCount: number; doneCount: number }>> {
   if (folderIds.length === 0) return new Map();
   const rows = await Item.aggregate<{ _id: Types.ObjectId; itemCount: number; doneCount: number }>([
-    { $match: { folder: { $in: folderIds } } },
+    { $match: { folder: { $in: folderIds }, ...CHECKLIST_ONLY } },
     {
       $group: {
         _id: "$folder",
@@ -79,9 +83,9 @@ export async function countItemsByFolder(
 }
 
 /**
- * Moves the folder to "completed" once every item is done (ticked or not
- * found). Returns the updated folder, or null when nothing changed (not all
- * done, empty, or already completed), so callers publish only real changes.
+ * Moves the folder to "completed" once every checklist item is done (ticked or
+ * not found). Returns the updated folder, or null when nothing changed (not all
+ * done, no checklist items, or already completed), so callers publish only real changes.
  */
 export async function completeFolderIfAllDone(folderId: Types.ObjectId): Promise<FolderDoc | null> {
   const { total, done } = await countItems(folderId);

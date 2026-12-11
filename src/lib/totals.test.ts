@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeTotals, groupItems, UNGROUPED } from "@/lib/totals";
+import { checklistProgress, computeTotals, groupItems, UNGROUPED } from "@/lib/totals";
 
 describe("computeTotals", () => {
   it("sums all priced items and the unticked ones separately", () => {
@@ -33,5 +33,23 @@ describe("groupItems", () => {
     const grouped = groupItems(items);
     expect(grouped.map(([g]) => g)).toEqual(["Dairy", "Veg", UNGROUPED]);
     expect(grouped[1]?.[1].map((i) => i.name)).toEqual(["b", "d"]);
+  });
+});
+
+describe("checklistProgress", () => {
+  it("counts only items with a tick box (missing checklist = on)", () => {
+    expect(
+      checklistProgress([
+        { done: true },
+        { done: false, checklist: true },
+        { done: false, checklist: false },
+        { done: true, checklist: true },
+      ])
+    ).toEqual({ done: 2, total: 3 });
+  });
+
+  it("is 0 / 0 with no checklist items or no items", () => {
+    expect(checklistProgress([{ done: false, checklist: false }])).toEqual({ done: 0, total: 0 });
+    expect(checklistProgress([])).toEqual({ done: 0, total: 0 });
   });
 });

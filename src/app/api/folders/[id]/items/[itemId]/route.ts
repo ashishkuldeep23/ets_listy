@@ -62,8 +62,15 @@ export async function PATCH(request: Request, ctx: Ctx): Promise<Response> {
     }
     const dto = serializeItem(item);
     await publishFolderEvent(id, EVENTS.itemUpdated, { item: dto }, getSocketId(request));
-    // Turning the checklist off unticks it, so the done count may have dropped.
-    if (fields.checklist === false) await publishFolderProgress(access.folder._id);
+    // Progress counts checklist items only, so turning it on or off changes the counts.
+    if (fields.checklist !== undefined) {
+      // Off: this item leaves the count, so the ones left may now all be done.
+      if (fields.checklist === false) {
+        const completed = await completeFolderIfAllDone(access.folder._id);
+        if (completed) await publishFolderEvent(id, EVENTS.folderUpdated, { folder: serializeFolder(completed) });
+      }
+      await publishFolderProgress(access.folder._id);
+    }
     return Response.json(dto);
   } catch (err) {
     return serverError(err);

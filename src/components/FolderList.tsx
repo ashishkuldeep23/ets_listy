@@ -75,6 +75,7 @@ import {
 import { whenOfflineReady } from "@/lib/offlineStore";
 import { cachePageForOffline, isPageCached, OFFLINE_SYNCED_EVENT, requestSyncNow, type OfflineSyncedDetail } from "@/lib/offlineSync";
 import ProgressBar from "@/components/ProgressBar";
+import { checklistProgress } from "@/lib/totals";
 import ReminderButton from "@/components/ReminderButton";
 import StatusBadge from "@/components/StatusBadge";
 import type { FolderCounts, FolderDTO, FolderListResponse, FolderProgressEvent, FolderSummaryDTO, ReminderDTO } from "@/types";
@@ -99,6 +100,12 @@ interface Card {
   local: OfflineList | null;
 }
 
+/** A card's itemCount / doneCount: checklist items only, like the server's counts. */
+function cardProgress(items: readonly { done: boolean; checklist?: boolean }[]) {
+  const { done, total } = checklistProgress(items);
+  return { itemCount: total, doneCount: done };
+}
+
 /** A list made offline, shown as a card like the others. */
 function localCard(list: OfflineList): Card {
   const items = itemsWithPending(list);
@@ -114,8 +121,7 @@ function localCard(list: OfflineList): Card {
       canEdit: true,
       canManage: true,
       sharedBy: null,
-      itemCount: items.length,
-      doneCount: items.filter((i) => i.done).length,
+      ...cardProgress(items),
     },
     offlinePath: list.path,
     local: list,
@@ -132,7 +138,7 @@ function serverCard(folder: FolderSummaryDTO, offline: boolean): Card {
   return {
     folder: {
       ...folder,
-      ...(items && { itemCount: items.length, doneCount: items.filter((i) => i.done).length }),
+      ...(items && cardProgress(items)),
     },
     offlinePath: copy && path,
     local: null,

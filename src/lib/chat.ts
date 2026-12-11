@@ -9,7 +9,7 @@ import { folderAudience, getPusher, publishFolderEvent, publishUserEvent } from 
 import { cleanAfter, validateChatMessage, validatePresence } from "@/lib/validators";
 import { AUTHOR_NAME, ChatMessage, serializeChatMessage, type ChatMessageDoc } from "@/models/ChatMessage";
 import { Folder } from "@/models/Folder";
-import { ShareLink, isShareTokenShape } from "@/models/ShareLink";
+import { findEnabledShareLink, isShareTokenShape } from "@/models/ShareLink";
 import type { ChatListResponse, ChatNoticeEvent, PresenceResponse, SessionUser } from "@/types";
 
 // List chat + "who is here", shared by the member routes
@@ -54,7 +54,7 @@ export function guestChatter(guestId: string): Chatter {
 /** The list behind an enabled share link (name included, for notices), or null. */
 export async function folderForShareToken(token: string): Promise<ChatFolder | null> {
   if (!isShareTokenShape(token)) return null;
-  const link = await ShareLink.findOne({ token, enabled: true }).select("folder").lean();
+  const link = await findEnabledShareLink(token);
   if (!link) return null;
   return Folder.findById(link.folder).select("name").lean<ChatFolder>();
 }

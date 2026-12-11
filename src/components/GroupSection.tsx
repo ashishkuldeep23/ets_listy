@@ -13,6 +13,7 @@ import { LIMITS } from "@/lib/limits";
 interface GroupSectionProps {
   /** Group name, or null for "Ungrouped". */
   name: string | null;
+  /** Checklist items only; total 0 hides the "done / total" count. */
   done: number;
   total: number;
   canEdit: boolean;
@@ -67,9 +68,11 @@ export default function GroupSection({ name, done, total, canEdit, groups = [], 
           />
           {name && <Layers className="size-4 text-accent" aria-hidden />}
           <span className={name ? "text-accent" : "text-muted"}>{name ?? "Ungrouped"}</span>
-          <span className="text-xs font-normal text-muted">
-            {done} / {total}
-          </span>
+          {total > 0 && (
+            <span className="text-xs font-normal text-muted">
+              {done} / {total}
+            </span>
+          )}
         </button>
 
         {canEdit && !renaming && (

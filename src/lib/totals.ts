@@ -41,6 +41,22 @@ export function computeTotals(items: readonly PricedItem[]): Totals {
   return { total: total / 100, remaining: remaining / 100, unpriced };
 }
 
+/**
+ * Done / total of the items that have a tick box (checklist on; missing = on).
+ * Items without one can never be ticked, so they stay out of progress.
+ * total 0 = nothing to track: the UI hides the progress.
+ */
+export function checklistProgress(items: readonly { done: boolean; checklist?: boolean }[]): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const item of items) {
+    if (item.checklist === false) continue;
+    total += 1;
+    if (item.done) done += 1;
+  }
+  return { done, total };
+}
+
 /** Section key for items without a group. */
 export const UNGROUPED = "";
 

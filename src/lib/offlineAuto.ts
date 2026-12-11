@@ -18,6 +18,7 @@ import {
   saveOfflineList,
 } from "@/lib/offlineLists";
 import { whenOfflineReady } from "@/lib/offlineStore";
+import { checklistProgress } from "@/lib/totals";
 import type { FolderListResponse, FolderSummaryDTO, ItemListResponse, SavedItemListResponse } from "@/types";
 
 const SETTING_KEY = "listy:offline:#auto";
@@ -48,8 +49,9 @@ export function setAutoSave(on: boolean, storage = browserStorage()): void {
 function isStale(folder: FolderSummaryDTO, now: number): boolean {
   const copy = getOfflineList(`/folders/${folder.id}`);
   if (!copy) return true;
-  const done = copy.items.filter((i) => i.done).length;
-  return copy.items.length !== folder.itemCount || done !== folder.doneCount || now - Date.parse(copy.savedAt) > MAX_AGE_MS;
+  // The card's counts are checklist items only, so compare those.
+  const { done, total } = checklistProgress(copy.items);
+  return total !== folder.itemCount || done !== folder.doneCount || now - Date.parse(copy.savedAt) > MAX_AGE_MS;
 }
 
 let running: Promise<void> | null = null;

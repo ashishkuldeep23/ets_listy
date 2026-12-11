@@ -47,6 +47,7 @@ import ReminderButton from "@/components/ReminderButton";
 import SaveOfflineButton from "@/components/SaveOfflineButton";
 import SavedItemPicker from "@/components/SavedItemPicker";
 import SharePanel from "@/components/SharePanel";
+import ViewLinkPanel from "@/components/ViewLinkPanel";
 import StatusBadge from "@/components/StatusBadge";
 import { useChannel } from "@/hooks/useChannel";
 import { useListBackground } from "@/hooks/useListBackground";
@@ -75,7 +76,7 @@ import {
 import { getCachedFolder } from "@/lib/offlineHome";
 import { whenOfflineReady } from "@/lib/offlineStore";
 import { requestSyncNow } from "@/lib/offlineSync";
-import { computeTotals, groupItems } from "@/lib/totals";
+import { checklistProgress, computeTotals, groupItems } from "@/lib/totals";
 import type {
    FolderDTO,
    FolderDetailDTO,
@@ -527,7 +528,7 @@ export default function FolderView() {
       if (ok) router.replace("/");
    }
 
-   const doneCount = shown.filter((i) => i.done).length;
+   const progress = checklistProgress(shown);
    const totals = computeTotals(shown);
    const sections = groupItems(shown);
 
@@ -576,7 +577,8 @@ export default function FolderView() {
                      <span className="sr-only">List style</span>
                   </button>
                )}
-               {folder.canManage && !showShare && (
+               {/* Everyone gets Share: the owner manages people + the link, members get a view-only link. */}
+               {!showShare && (
                   <button
                      onClick={() => setShowShare(true)}
                      className="btn-secondary text-sm"
@@ -610,16 +612,27 @@ export default function FolderView() {
                </button>
             </div>
          )}
-         <div className="mt-2 mb-6">
-            <ProgressBar done={doneCount} total={shown.length} />
-         </div>
-
-         {showShare && (
-            <SharePanel
-               folderId={folder.id}
-               onClose={() => setShowShare(false)}
-            />
+         {progress.total > 0 ? (
+            <div className="mt-2 mb-6">
+               <ProgressBar done={progress.done} total={progress.total} />
+            </div>
+         ) : (
+            <div className="mb-4" />
          )}
+
+         {showShare &&
+            (folder.canManage ? (
+               <SharePanel
+                  folderId={folder.id}
+                  onClose={() => setShowShare(false)}
+               />
+            ) : (
+               <ViewLinkPanel
+                  folderId={folder.id}
+                  listName={folder.name}
+                  onClose={() => setShowShare(false)}
+               />
+            ))}
          {showStyle && folder.canManage && (
             <ListStylePanel
                value={{
@@ -684,8 +697,7 @@ export default function FolderView() {
                   <GroupSection
                      key={key || "__ungrouped"}
                      name={key || null}
-                     done={sectionItems.filter((i) => i.done).length}
-                     total={sectionItems.length}
+                     {...checklistProgress(sectionItems)}
                      canEdit={folder.canEdit}
                      groups={groups}
                      onRename={(to) => renameGroup(key || null, to)}>

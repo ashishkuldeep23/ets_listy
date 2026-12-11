@@ -278,7 +278,7 @@ export interface ItemFieldsInput {
   description?: string | null;
   url?: string | null;
   group?: string | null;
-  /** false = no tick box on this item (it still counts as not done). Unset/true = a normal checklist item. */
+  /** false = no tick box on this item (left out of progress). Unset/true = a normal checklist item. */
   checklist?: boolean;
 }
 

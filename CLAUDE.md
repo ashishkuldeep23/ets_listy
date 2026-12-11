@@ -100,7 +100,8 @@ src/
     api/folders/[id]/shares/route.ts             # GET, POST { email, canCheck, canEdit } (canManage)
     api/folders/[id]/shares/[userId]/route.ts    # PATCH perms (canManage), DELETE (canManage, or self = leave)
     api/folders/[id]/share-link/route.ts         # GET, POST { canCheck, canEdit, enabled } (canManage)
-    api/folders/[id]/share-link/reset/route.ts   # POST: new token (canManage)
+    api/folders/[id]/share-link/reset/route.ts   # POST: new token (canManage); also drops the view-only token
+    api/folders/[id]/share-link/view/route.ts    # POST: view-only link URL (ANY member; 403 while the owner's link is off)
     api/share/[token]/route.ts                   # GET: PUBLIC read-only view (no login, rate-limited, doneBy hidden)
     api/share/[token]/accept/route.ts            # POST: join via link (logged in, rate-limited)
     api/share/[token]/items/[itemId]/toggle/route.ts # POST { done }: tick via link, no login (link canCheck, rate-limited, live "by Guest")
@@ -138,12 +139,13 @@ src/
     Loading.tsx              # spinner + "Loading…"
     ProgressBar.tsx          # "3 / 10 done" bar
     ItemForm.tsx             # add / edit item (name required, rest optional); "Check on" = checklist (tick box), default on;
-                             #   off: no tick box, still counted as not done (toggle routes answer 400); saved items keep it too
+                             #   off: no tick box, left out of progress (toggle routes answer 400); saved items keep it too
     ItemRow.tsx              # one item: tick, details, edit, delete
     GroupSection.tsx         # collapsible group of items + rename
     Combobox.tsx             # input + suggestion dropdown (groups, price units, people)
     SavedItemPicker.tsx      # "Add from saved" panel (Add / Edit & add)
     SharePanel.tsx           # owner: share by email, people + permissions
+    ViewLinkPanel.tsx        # members (not owner): Share → a view-only link to copy / send
     PermissionCheckboxes.tsx # View (always) / Can tick / Can edit
     AcceptShare.tsx          # /share/[token] body (join, or read-only view for guests)
     PublicListView.tsx       # guest read-only list + Log in / Sign up prompt
@@ -212,7 +214,8 @@ src/
     Item.ts        # + serializeItem(); populate DONE_BY_NAME for doneBy (name only)
     SavedItem.ts   # private per user; unique owner+nameKey+categoryKey (case-insensitive)
     Share.ts       # folder + sharedWith (unique), canCheck/canEdit; normalize/mergePermissions()
-    ShareLink.ts   # one per folder; random 32-char token (newShareToken), enabled flag
+    ShareLink.ts   # one per folder; random 32-char token (newShareToken), enabled flag; viewToken = always view-only URL
+                   #   members can pass on; findEnabledShareLink(): the ONLY way /share/<token> routes resolve a token
     Feedback.ts    # soft deleted: every query filters with NOT_DELETED; author id never sent (`mine` flag only)
     Reminder.ts    # one per user + list; sentAt null until sent
     PushSubscription.ts # a device that gets my notifications; endpoint unique, moves to whoever logs in there

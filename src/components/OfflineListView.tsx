@@ -34,7 +34,7 @@ import {
   renameOfflineGroup,
   setOfflineTick,
 } from "@/lib/offlineLists";
-import { computeTotals, groupItems } from "@/lib/totals";
+import { checklistProgress, computeTotals, groupItems } from "@/lib/totals";
 import type { ItemDTO, Result, SavedItemDTO } from "@/types";
 
 const RETRY_MS = 10_000;
@@ -77,6 +77,7 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
 
   const items = itemsWithPending(list);
   const totals = computeTotals(items);
+  const progress = checklistProgress(items);
   const waiting = pendingCount(list);
   const groups = [...new Set(items.flatMap((i) => (i.group ? [i.group] : [])))].sort((a, b) => a.localeCompare(b));
 
@@ -154,9 +155,13 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
         <h1 className="text-2xl font-semibold wrap-break-word text-primary">{list.name}</h1>
         <StatusBadge status={list.status} />
       </div>
-      <div className="mt-2 mb-6">
-        <ProgressBar done={items.filter((i) => i.done).length} total={items.length} />
-      </div>
+      {progress.total > 0 ? (
+        <div className="mt-2 mb-6">
+          <ProgressBar done={progress.done} total={progress.total} />
+        </div>
+      ) : (
+        <div className="mb-4" />
+      )}
 
       {list.canEdit && (
         <>
@@ -194,8 +199,7 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
             <GroupSection
               key={key || "__ungrouped"}
               name={key || null}
-              done={sectionItems.filter((i) => i.done).length}
-              total={sectionItems.length}
+              {...checklistProgress(sectionItems)}
               canEdit={list.canEdit}
               groups={groups}
               onRename={(to) => renameGroup(key || null, to)}

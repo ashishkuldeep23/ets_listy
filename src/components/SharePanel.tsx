@@ -204,7 +204,7 @@ export default function SharePanel({ folderId, onClose }: SharePanelProps) {
               </label>
               <button
                 onClick={() => {
-                  if (confirm("Make a new link? The current link will stop working. People who already joined keep access.")) {
+                  if (confirm("Make a new link? The current link and the view-only link your members share will stop working. People who already joined keep access.")) {
                     void changeLink(`${linkUrl}/reset`, undefined, "New link created");
                   }
                 }}
@@ -218,7 +218,8 @@ export default function SharePanel({ folderId, onClose }: SharePanelProps) {
             </div>
             <p className="text-xs text-muted">
               Anyone with this link can view the list, no login needed. To tick or edit, they log in and join with
-              the permissions above.
+              the permissions above. People in the list can pass on a separate view-only link; turning this link off
+              or resetting it stops that one too.
             </p>
           </>
         )}

@@ -362,7 +362,7 @@ export default function ItemForm({
 
          <label
             className="flex items-center gap-2 self-start text-sm text-muted"
-            title="On: the item gets a tick box. Off: it is shown without one (still counted as not done).">
+            title="On: the item gets a tick box. Off: it is shown without one and left out of progress.">
             <input
                type="checkbox"
                checked={checklist}

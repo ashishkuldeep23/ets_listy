@@ -8,7 +8,7 @@ import { completeFolderIfAllDone } from "@/lib/items";
 import { serializeFolder } from "@/models/Folder";
 import { jsonError, readJson, serverError, tooManyRequests } from "@/lib/http";
 import { Item, DONE_BY_NAME, serializeItem, type ItemDoc } from "@/models/Item";
-import { ShareLink, isShareTokenShape } from "@/models/ShareLink";
+import { findEnabledShareLink, isShareTokenShape } from "@/models/ShareLink";
 
 // POST /api/share/:token/items/:itemId/toggle: { done } → the item (doneBy hidden).
 // Lets ANYONE holding the link tick items, logged in or not, but only while
@@ -34,7 +34,7 @@ export async function POST(request: Request, ctx: Ctx): Promise<Response> {
     if (!result.ok) return jsonError(result.error, 400);
 
     await connectDB();
-    const link = await ShareLink.findOne({ token, enabled: true }).lean();
+    const link = await findEnabledShareLink(token);
     if (!link) return jsonError(INVALID, 404);
     // Edit always includes tick (same rule as shares).
     if (!link.canCheck && !link.canEdit) return jsonError("This link doesn't allow ticking items", 403);

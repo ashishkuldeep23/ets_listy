@@ -5,7 +5,7 @@ import { Item, serializeItem, type ItemDoc } from "@/models/Item";
 import { DEFAULT_STATUS, getListBackground, getListFont } from "@/lib/constants";
 import { Share, type IShare } from "@/models/Share";
 import { User } from "@/models/User";
-import { ShareLink, type IShareLink } from "@/models/ShareLink";
+import { ShareLink, findEnabledShareLink, newShareToken, type IShareLink } from "@/models/ShareLink";
 import type { PublicShareResponse, ShareDTO, ShareLinkDTO } from "@/types";
 
 // Helpers for the share routes.
@@ -51,6 +51,35 @@ export async function getShareLink(folderId: Types.ObjectId, origin: string): Pr
   return link ? serializeShareLink(link, origin) : null;
 }
 
+export type ViewLinkResult = { ok: true; url: string } | { ok: false; reason: "off" };
+
+/**
+ * The view-only URL any member may pass on (see ShareLink). Makes the link
+ * (view-only, like the owner's default) and its view token when missing.
+ * The owner turning link sharing off wins: then there is no URL.
+ */
+export async function getOrCreateViewLink(folderId: Types.ObjectId, origin: string): Promise<ViewLinkResult> {
+  const url = (viewToken: string) => `${origin}/share/${viewToken}`;
+  let link = await ShareLink.findOne({ folder: folderId }).select("enabled viewToken").lean();
+  if (!link) {
+    try {
+      await ShareLink.create({ folder: folderId, token: newShareToken() });
+    } catch (err) {
+      // Someone else made it at the same moment (unique folder): use theirs.
+      if (!(err instanceof Error && "code" in err && err.code === 11000)) throw err;
+    }
+    link = await ShareLink.findOne({ folder: folderId }).select("enabled viewToken").lean();
+    if (!link) throw new Error("share link missing right after create");
+  }
+  if (!link.enabled) return { ok: false, reason: "off" };
+  if (link.viewToken) return { ok: true, url: url(link.viewToken) };
+  // Only set it if still missing, so two members asking at once get the same URL.
+  await ShareLink.updateOne({ folder: folderId, viewToken: { $exists: false } }, { $set: { viewToken: newShareToken() } });
+  const fresh = await ShareLink.findOne({ folder: folderId }).select("viewToken").lean();
+  if (!fresh?.viewToken) throw new Error("view token missing after set");
+  return { ok: true, url: url(fresh.viewToken) };
+}
+
 /**
  * The public, read-only view behind a share link, or null if the token is
  * unknown, the link is off, or the list is gone. Check the token's shape
@@ -58,7 +87,7 @@ export async function getShareLink(folderId: Types.ObjectId, origin: string): Pr
  */
 export async function getPublicShare(token: string): Promise<PublicShareResponse | null> {
   await connectDB();
-  const link = await ShareLink.findOne({ token, enabled: true }).select("folder canCheck canEdit").lean();
+  const link = await findEnabledShareLink(token);
   if (!link) return null;
   const folder = await Folder.findById(link.folder).select("name status background font").lean();
   if (!folder) return null;
