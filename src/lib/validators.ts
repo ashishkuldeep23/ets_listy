@@ -2,6 +2,7 @@ import { isActivationTokenShape } from "@/lib/activation";
 import { LIMITS } from "@/lib/limits";
 import { safeNextPath } from "@/lib/safeRedirect";
 import {
+  CHAT_CLIENT_ID_RE,
   GUEST_ID_RE,
   LIST_BACKGROUND_VALUES,
   LIST_FONT_VALUES,
@@ -556,13 +557,19 @@ export function validateFeedback(body: unknown): Result<FeedbackInput> {
 
 /* ---------- list chat ---------- */
 
-/** Body for POST …/chat: { text }. Newlines are kept; the text is trimmed. */
-export function validateChatMessage(body: unknown): Result<{ text: string }> {
+/**
+ * Body for POST …/chat: { text, clientId? }. Newlines are kept; the text is trimmed.
+ * clientId is a random id from the browser: sending the same one again (a retry
+ * after going offline) returns the first message instead of a copy.
+ */
+export function validateChatMessage(body: unknown): Result<{ text: string; clientId?: string }> {
   if (!isPlainObject(body) || typeof body.text !== "string") return fail("text must be a string");
   const text = body.text.trim();
   if (!text) return fail("message is empty");
   if (text.length > LIMITS.CHAT_MESSAGE_MAX) return fail(`message must be at most ${LIMITS.CHAT_MESSAGE_MAX} characters`);
-  return { ok: true, value: { text } };
+  if (body.clientId === undefined) return { ok: true, value: { text } };
+  if (typeof body.clientId !== "string" || !CHAT_CLIENT_ID_RE.test(body.clientId)) return fail("clientId is not valid");
+  return { ok: true, value: { text, clientId: body.clientId } };
 }
 
 /** Body for POST …/presence: optional { leave: true } when the page closes. Empty body = heartbeat. */

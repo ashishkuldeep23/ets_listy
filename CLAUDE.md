@@ -107,7 +107,7 @@ src/
     api/share/[token]/items/[itemId]/toggle/route.ts # POST { done }: tick via link, no login (link canCheck, rate-limited, live "by Guest")
     api/pusher/auth/route.ts                     # private channel auth (folder: getFolderAccess, user: self)
     api/folders/[id]/presence/route.ts           # POST heartbeat / { leave } → who has the list open (any member)
-    api/folders/[id]/chat/route.ts               # GET ?after=, POST { text } (any member; send needs 2+ here)
+    api/folders/[id]/chat/route.ts               # GET ?after=, POST { text, clientId? } (any member, even alone; same clientId = no copy; keeps newest 150)
     api/share/[token]/presence|chat/route.ts     # same for guests: no login, x-listy-guest header, rate-limited
     api/chat/recent/route.ts                     # GET ?after=: new messages in my lists (toast fallback without Pusher)
     share/[token]/page.tsx   # open to everyone: logged in → join; guest → PublicListView (read-only)
@@ -120,10 +120,11 @@ src/
     profile/page.tsx         # my profile + saved items (components/ProfileView.tsx)
   components/
     Header.tsx               # top bar: avatar + first name (→ profile), Logout, ChatToasts
-    Footer.tsx               # bottom of every page (root layout): brand, links, copyright (CopyrightYear.tsx: year, browser only)
+    Footer.tsx               # bottom of every page (root layout): brand, links, "Buy me a coffee" (BUY_ME_A_COFFEE_URL, lib/support.ts), copyright (CopyrightYear.tsx: year, browser only)
     Avatar.tsx               # round initial "logo" (+ initialOf, firstNameOf)
     ReminderButton.tsx       # clock button + popup on a list and on home cards: set / remove my reminder, add to calendar
-    ListChat.tsx             # bottom-right chat button + panel on a list (members + guests), presence heartbeat
+    ListChat.tsx             # bottom-right chat button + panel on a list (members + guests), presence heartbeat, Refresh;
+                             #   offline: saved messages + outbox (also in OfflineListView)
     ChatToasts.tsx           # toasts for new messages in my lists, except on that list's own page
     ViewersButton.tsx        # "N viewing" pill; tap → who is here (name + email for members, guests "Anonymous")
     AuthForm.tsx             # shared login/signup form (AuthPage.tsx: server part, reads the env)
@@ -202,6 +203,7 @@ src/
     offlineSync.ts # browser only: page cache for public/sw.js; syncAllOffline() sends offline changes when back online
                    #   (Web Lock "listy-sync", shared with the service worker); requestBackgroundSync()
     chat.ts        # list chat + presence handlers shared by member and guest routes; userChatter / guestChatter
+    offlineChat.ts # browser: last chat messages per list + outbox of messages written offline (offline prefix, cleared on logout)
     presence.ts    # in-memory "who has this list open" (per process, like rateLimit.ts)
     guestId.ts     # browser: random guest id in localStorage, sent as x-listy-guest
     safeRedirect.ts # safeNextPath() for ?next= redirects

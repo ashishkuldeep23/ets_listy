@@ -36,6 +36,8 @@ import {
 } from "@/lib/offlineLists";
 import { checklistProgress, computeTotals, groupItems } from "@/lib/totals";
 import type { ItemDTO, Result, SavedItemDTO } from "@/types";
+import ListChat from "@/components/ListChat";
+import { usePresence } from "@/hooks/usePresence";
 
 const RETRY_MS = 10_000;
 
@@ -54,6 +56,11 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
   const version = useOfflineVersion();
   const [error, setError] = useState("");
   const [showPicker, setShowPicker] = useState(false);
+  // Lists that exist on the server keep their chat offline: saved messages + outbox
+  // (lists made offline have no chat yet). Presence stays off: no one is "here" offline.
+  const folderId = path.startsWith("/folders/") ? path.slice("/folders/".length) : null;
+  const chatBase = folderId ? `/api/folders/${folderId}` : "";
+  const presence = usePresence(chatBase, false, false);
   // A saved item loaded into the add form by "Edit & add". `key` remounts the form with it.
   const [prefill, setPrefill] = useState<{ key: number; item: SavedItemDTO } | null>(null);
 
@@ -109,7 +116,8 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
     setOfflineTick(path, item.id, { done: !item.notFound, notFound: !item.notFound });
 
   return (
-    <div>
+    // Bottom padding keeps the last card clear of the chat button.
+    <div className={folderId ? "pb-20" : undefined}>
       {onBack && (
         <button onClick={onBack} className="link group mb-2 text-sm">
           <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-1" aria-hidden />
@@ -238,6 +246,7 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
           </div>
         </div>
       )}
+      {folderId && <ListChat base={chatBase} folderId={folderId} presence={presence} />}
     </div>
   );
 }

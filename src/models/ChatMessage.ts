@@ -12,6 +12,8 @@ export interface IChatMessage {
   author?: Types.ObjectId;
   guestName?: string;
   authorKey: string;
+  /** The browser's random id for this message, so a retried send isn't stored twice. */
+  clientId?: string;
   text: string;
   createdAt: Date;
   updatedAt: Date;
@@ -24,11 +26,18 @@ const chatMessageSchema = new mongoose.Schema<IChatMessage>(
     guestName: { type: String, maxlength: 40 },
     authorKey: { type: String, required: true, maxlength: 80 },
     text: { type: String, required: true, maxlength: LIMITS.CHAT_MESSAGE_MAX },
+    clientId: { type: String, maxlength: 64 },
   },
   { timestamps: true }
 );
 
 chatMessageSchema.index({ folder: 1, createdAt: -1 });
+// One message per author + client id: the guard against a retry making a copy.
+// Partial: messages sent without one (older clients) never clash.
+chatMessageSchema.index(
+  { folder: 1, authorKey: 1, clientId: 1 },
+  { unique: true, partialFilterExpression: { clientId: { $type: "string" } } }
+);
 
 export const ChatMessage: Model<IChatMessage> =
   (mongoose.models.ChatMessage as Model<IChatMessage> | undefined) ??

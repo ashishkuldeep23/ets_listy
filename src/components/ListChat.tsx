@@ -3,29 +3,43 @@
 // Chat for one list: a round button in the bottom-right corner and a panel.
 // Members (logged in) and guests on the share link can both use it.
 //
-// - "Who is here" comes from usePresence (shared with the viewers pill).
-//   The chat opens only when 2 or more people are here and we're online.
+// - Anyone with access can write, even alone on the list: whoever opens the
+//   chat later sees the messages. "Who is here" comes from usePresence.
 // - Messages: history loads when the panel opens, then new ones arrive live
 //   (members, via Pusher) and by a short poll (everyone, so guests and
-//   Pusher-less setups work too). Repeats are dropped by id.
+//   Pusher-less setups work too). Repeats are dropped by id. Refresh reloads it all.
+// - Offline: the last messages are kept on this device (lib/offlineChat), so
+//   the chat opens without internet. What I write goes to an outbox first and
+//   is sent in order when online; a retry never posts twice (clientId).
 // - While the panel is closed, a dot shows there are unread messages.
 //   On the list page itself there are no toasts (see ChatToasts).
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { LoaderCircle, MessageCircle, SendHorizontal, Users, WifiOff, X } from "lucide-react";
+import { Clock, LoaderCircle, MessageCircle, RefreshCw, SendHorizontal, Users, WifiOff, X } from "lucide-react";
 import Avatar from "@/components/Avatar";
 import ErrorText from "@/components/ErrorText";
 import { useChannel } from "@/hooks/useChannel";
 import { useMe } from "@/hooks/useMe";
+import { useOfflineVersion } from "@/hooks/useOfflineVersion";
 import { useOnline } from "@/hooks/useOnline";
 import type { Presence } from "@/hooks/usePresence";
 import { ApiError, apiFetch } from "@/lib/apiClient";
 import { EVENTS, folderChannel } from "@/lib/channels";
-import { CHAT_MIN_PEOPLE } from "@/lib/constants";
 import { LIMITS } from "@/lib/limits";
+import {
+  flushChatOutbox,
+  getCachedChat,
+  getChatOutbox,
+  queueChatMessage,
+  saveCachedChat,
+  type ChatSendOutcome,
+  type QueuedChatMessage,
+} from "@/lib/offlineChat";
 import type { ChatListResponse, ChatMessageDTO } from "@/types";
 
 const POLL_MS = 4_000;
+/** How often unsent messages are retried while online (sending also tries at once). */
+const OUTBOX_RETRY_MS = 10_000;
 
 interface ListChatProps {
   /** API base: /api/folders/<id> for members, /api/share/<token> for guests. */
@@ -71,14 +85,16 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const [hint, setHint] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // Only one outbox send at a time in this tab (other tabs are safe: clientId).
+  const flushing = useRef(false);
 
-  const enoughPeople = people.length >= CHAT_MIN_PEOPLE;
-  const canChat = online && enoughPeople;
+  // Messages written offline, re-read whenever the offline store changes (-1: not readable yet).
+  const offlineVersion = useOfflineVersion();
+  const outbox: QueuedChatMessage[] = offlineVersion < 0 ? [] : getChatOutbox(base);
   const unread = !open && lastMessageAt > seenAt;
 
   const call = useCallback(
@@ -89,14 +105,59 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
 
   const newest = messages.at(-1)?.createdAt ?? null;
 
-  // Fetch messages: all recent ones the first time, then only newer ones.
-  const fetchMessages = useCallback(() => {
-    const after = newest ? `?after=${encodeURIComponent(new Date(newest).toISOString())}` : "";
-    return call<ChatListResponse>(`/chat${after}`).then(({ messages: got }) => {
-      setMessages((prev) => merge(prev, got));
-      setLoaded(true);
-    });
-  }, [call, newest]);
+  // Fetch messages: all recent ones the first time (or on Refresh), then only newer ones.
+  // `loaded` means the server answered at least once; cached messages alone don't count.
+  const fetchMessages = useCallback(
+    (all = false) => {
+      const after = newest && loaded && !all ? `?after=${encodeURIComponent(new Date(newest).toISOString())}` : "";
+      return call<ChatListResponse>(`/chat${after}`).then(({ messages: got }) => {
+        setMessages((prev) => merge(prev, got));
+        setLoaded(true);
+      });
+    },
+    [call, newest, loaded]
+  );
+
+  // Keep the newest messages on this device, for opening the chat offline.
+  useEffect(() => {
+    if (loaded) saveCachedChat(base, messages);
+  }, [loaded, base, messages]);
+
+  // Sends what's waiting in the outbox, in order. Network trouble keeps it for later.
+  const flushOutbox = useCallback(async () => {
+    if (flushing.current || !navigator.onLine) return;
+    flushing.current = true;
+    try {
+      const { sent, errors } = await flushChatOutbox(base, async (m): Promise<ChatSendOutcome> => {
+        try {
+          const message = await call<ChatMessageDTO>("/chat", {
+            method: "POST",
+            body: JSON.stringify({ text: m.text, clientId: m.clientId }),
+          });
+          return { kind: "sent", message };
+        } catch (err) {
+          // 4xx (except too many requests) won't change by retrying: drop it and say why.
+          if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 429) {
+            return { kind: "refused", error: err.message };
+          }
+          return { kind: "retry" };
+        }
+      });
+      if (sent.length) setMessages((prev) => merge(prev, sent));
+      if (errors.length) setError(`A message couldn't be sent: ${errors[0]}`);
+    } finally {
+      flushing.current = false;
+    }
+  }, [base, call]);
+
+  // Back online (or the list opened with messages waiting): send them, then keep retrying.
+  const hasOutbox = outbox.length > 0;
+  useEffect(() => {
+    if (!online || !hasOutbox) return;
+    void flushOutbox();
+    const timer = setInterval(() => void flushOutbox(), OUTBOX_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [online, hasOutbox, flushOutbox]);
 
   // While the panel is open: load, then poll (guests have no live channel).
   useEffect(() => {
@@ -135,39 +196,44 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages.length, open]);
 
-  // Hints disappear by themselves.
-  useEffect(() => {
-    if (!hint) return;
-    const timer = setTimeout(() => setHint(""), 3500);
-    return () => clearTimeout(timer);
-  }, [hint]);
-
   function toggleOpen() {
     if (open) return close();
-    if (!online) return setHint("You're offline. Chat works when you're back online.");
-    if (!enoughPeople) return setHint("Chat opens when someone else has this list open too.");
+    // Show what this device saw last straight away (also offline); the server's answer follows.
+    setMessages((prev) => merge(prev, getCachedChat(base)));
     setOpen(true);
     setTimeout(() => inputRef.current?.focus(), 50);
   }
 
-  async function send(e?: FormEvent) {
-    e?.preventDefault();
-    const text = draft.trim();
-    if (!text || sending || !canChat) return;
-    setSending(true);
+  /** Refresh: reload the whole history, who is here, and retry anything unsent. */
+  async function refresh() {
+    if (refreshing) return;
+    if (!navigator.onLine) return setError("You're offline. Refresh when you're back online.");
+    setRefreshing(true);
     setError("");
     try {
-      const msg = await call<ChatMessageDTO>("/chat", { method: "POST", body: JSON.stringify({ text }) });
-      setMessages((prev) => merge(prev, [msg]));
-      setDraft("");
+      heartbeat();
+      await flushOutbox();
+      await fetchMessages(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
-      // 409: the others just left; refresh who is here.
-      if (err instanceof ApiError && err.status === 409) heartbeat();
+      setError(err instanceof Error ? err.message : "Couldn't load messages");
     } finally {
-      setSending(false);
-      inputRef.current?.focus();
+      setRefreshing(false);
     }
+  }
+
+  // Never awaited by the UI: the message goes to the outbox at once and is sent in the background.
+  function send(e?: FormEvent) {
+    e?.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setError("");
+    if (!queueChatMessage(base, text)) {
+      setError("Too many messages waiting to be sent. Try again when you're back online.");
+      return;
+    }
+    setDraft("");
+    inputRef.current?.focus();
+    void flushOutbox();
   }
 
   // Enter sends, Shift+Enter makes a new line.
@@ -180,11 +246,6 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
   }
 
   const others = people.filter((p) => !p.me);
-  const blockedReason = !online
-    ? "You're offline. Messages will load when you're back."
-    : !enoughPeople
-      ? "Everyone else left. You can chat again when someone opens this list."
-      : "";
 
   return (
     <>
@@ -198,9 +259,22 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">List chat</h2>
               <p className="truncate text-xs text-muted" title={others.map((p) => p.name).join(", ")}>
-                {others.length === 0 ? "Only you here" : `Here: ${others.map((p) => p.name).join(", ")}`}
+                {!online
+                  ? "Offline"
+                  : others.length === 0
+                    ? "Only you here · others see it when they open the chat"
+                    : `Here: ${others.map((p) => p.name).join(", ")}`}
               </p>
             </div>
+            <button
+              onClick={() => void refresh()}
+              disabled={refreshing || !online}
+              className="btn-ghost px-2 py-1 disabled:opacity-50"
+              title="Refresh chat"
+            >
+              <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden />
+              <span className="sr-only">Refresh chat</span>
+            </button>
             <button onClick={close} className="btn-ghost px-2 py-1" title="Close chat">
               <X className="icon-nudge" aria-hidden />
               <span className="sr-only">Close chat</span>
@@ -208,9 +282,13 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
           </header>
 
           <div ref={listRef} className="flex flex-1 flex-col gap-3 overflow-y-auto px-3 py-3" aria-live="polite">
-            {!loaded && online && <LoaderCircle className="mx-auto size-5 animate-spin text-muted" aria-hidden />}
-            {loaded && messages.length === 0 && (
-              <p className="m-auto text-center text-sm text-muted">No messages yet. Say hi!</p>
+            {!loaded && online && messages.length === 0 && (
+              <LoaderCircle className="mx-auto size-5 animate-spin text-muted" aria-hidden />
+            )}
+            {(loaded || !online) && messages.length === 0 && outbox.length === 0 && (
+              <p className="m-auto text-center text-sm text-muted">
+                {loaded ? "No messages yet. Say hi!" : "No saved messages on this device yet."}
+              </p>
             )}
             {messages.map((m) => (
               <div key={m.id} className={`flex items-end gap-2 ${m.mine ? "flex-row-reverse" : ""}`}>
@@ -230,13 +308,27 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
                 </div>
               </div>
             ))}
+            {outbox.map((m) => (
+              <div key={m.clientId} className="flex flex-row-reverse items-end gap-2 opacity-70">
+                <Avatar name={me?.name ?? "You"} size="sm" variant="primary" />
+                <div className="max-w-[80%] text-right">
+                  <p className="mb-0.5 flex items-center justify-end gap-1 text-xs text-muted">
+                    <Clock className="size-3" aria-hidden />
+                    {online ? "Sending…" : "Waiting for internet"}
+                  </p>
+                  <p className="rounded-lg bg-primary/15 px-3 py-2 text-left text-sm whitespace-pre-wrap wrap-break-word text-fg">
+                    {m.text}
+                  </p>
+                </div>
+              </div>
+            ))}
           </div>
 
           <form onSubmit={send} className="flex flex-col gap-2 border-t border-border p-2">
-            {blockedReason && (
+            {!online && (
               <p className="flex items-center gap-1.5 text-xs text-primary">
-                {!online && <WifiOff className="size-3.5" aria-hidden />}
-                {blockedReason}
+                <WifiOff className="size-3.5" aria-hidden />
+                You&apos;re offline. Messages you write are sent when you&apos;re back.
               </p>
             )}
             <ErrorText message={error} />
@@ -248,17 +340,12 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
                 onKeyDown={onKeyDown}
                 rows={1}
                 maxLength={LIMITS.CHAT_MESSAGE_MAX}
-                disabled={!canChat}
-                placeholder={canChat ? "Write a message…" : "Chat is paused"}
+                placeholder="Write a message…"
                 aria-label="Message"
                 className="input max-h-28 min-h-10 flex-1 resize-none py-2 text-sm disabled:opacity-60"
               />
-              <button className="btn-primary px-3" disabled={!canChat || sending || !draft.trim()} title="Send">
-                {sending ? (
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                ) : (
-                  <SendHorizontal className="icon-nudge" aria-hidden />
-                )}
+              <button className="btn-primary px-3" disabled={!draft.trim()} title="Send">
+                <SendHorizontal className="icon-nudge" aria-hidden />
                 <span className="sr-only">Send</span>
               </button>
             </div>
@@ -266,27 +353,18 @@ export default function ListChat({ base, folderId, presence }: ListChatProps) {
         </section>
       )}
 
-      {hint && !open && (
-        <p
-          role="status"
-          className="fixed right-4 bottom-20 z-40 max-w-[min(18rem,calc(100vw-2rem))] animate-fade-up rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-muted shadow-lg"
-        >
-          {hint}
-        </p>
-      )}
-
       <button
         onClick={toggleOpen}
         className={`fixed right-4 bottom-4 z-40 flex size-14 items-center justify-center rounded-full shadow-lg transition-transform hover:scale-105 ${
-          canChat || open ? "bg-primary text-on-primary" : "border border-border bg-surface-2 text-muted"
+          online || open ? "bg-primary text-on-primary" : "border border-border bg-surface-2 text-muted"
         }`}
         aria-expanded={open}
         title={
-          canChat
-            ? `Chat with ${others.length} ${others.length === 1 ? "person" : "people"} here`
-            : online
-              ? "Chat opens when 2 or more people have this list open"
-              : "You're offline"
+          !online
+            ? "Chat (offline: saved messages, sent when you're back)"
+            : others.length === 0
+              ? "Chat: leave a message for this list"
+              : `Chat with ${others.length} ${others.length === 1 ? "person" : "people"} here`
         }
       >
         {open ? <X className="size-6" aria-hidden /> : <MessageCircle className="size-6" aria-hidden />}

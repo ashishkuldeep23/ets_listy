@@ -14,6 +14,8 @@ import { EVENTS, folderChannel, userChannel } from "@/lib/channels";
 import { GUEST_ID_HEADER } from "@/lib/constants";
 import { resetPresenceForTests } from "@/lib/presence";
 import { ChatMessage } from "@/models/ChatMessage";
+import { LIMITS } from "@/lib/limits";
+import mongoose from "mongoose";
 import type {
   ChatListResponse,
   ChatMessageDTO,
@@ -65,8 +67,8 @@ async function setup() {
 
   const here = (cookie: string, body?: unknown) =>
     presence(makeRequest(`/api/folders/${folder.id}/presence`, { method: "POST", cookie, body }), ctx);
-  const send = (cookie: string, text: unknown) =>
-    sendChat(makeRequest(`/api/folders/${folder.id}/chat`, { method: "POST", cookie, body: { text } }), ctx);
+  const send = (cookie: string, text: unknown, clientId?: unknown) =>
+    sendChat(makeRequest(`/api/folders/${folder.id}/chat`, { method: "POST", cookie, body: { text, clientId } }), ctx);
   const read = (cookie: string, after = "") =>
     listChat(makeRequest(`/api/folders/${folder.id}/chat${after}`, { cookie }), ctx);
   const guestHere = (guestId?: string) =>
@@ -139,14 +141,75 @@ describe("presence (who is viewing)", () => {
 });
 
 describe("chat", () => {
-  it("refuses to send while I'm alone on the list", async () => {
-    const { owner, here, send } = await setup();
-    await here(owner.cookie);
-    expect((await send(owner.cookie, "hello?")).status).toBe(409);
+  it("lets me write alone on the list (even without a heartbeat); others read it later", async () => {
+    const { owner, friend, send, read } = await setup();
+    const res = await send(owner.cookie, "Buy milk first");
+    expect(res.status).toBe(201);
+    const later = await json<ChatListResponse>(await read(friend.cookie));
+    expect(later.messages.map((m) => [m.text, m.mine])).toEqual([["Buy milk first", false]]);
+  });
+
+  it("lets a 2nd, 3rd… person write too", async () => {
+    const { owner, friend, folder, ctx, send, read } = await setup();
+    const third = await createUserAndCookie({ name: "Tara", email: "t@example.com" });
+    await share(
+      makeRequest(`/api/folders/${folder.id}/shares`, { method: "POST", body: { email: "t@example.com" }, cookie: owner.cookie }),
+      ctx
+    );
+    for (const [cookie, text] of [[owner.cookie, "one"], [friend.cookie, "two"], [third.cookie, "three"]] as const) {
+      expect((await send(cookie, text)).status).toBe(201);
+    }
+    const { messages } = await json<ChatListResponse>(await read(third.cookie));
+    expect(messages.map((m) => m.authorName)).toEqual(["Asha", "Ravi", "Tara"]);
+  });
+
+  it("a resend with the same clientId returns the first message instead of a copy", async () => {
+    const { owner, friend, send } = await setup();
+    const id = "client-id-AAAAAAAAAAAAAAAAAAAAAA";
+    const first = await send(owner.cookie, "On my way", id);
+    expect(first.status).toBe(201);
+    const again = await send(owner.cookie, "On my way", id);
+    expect(again.status).toBe(200);
+    expect((await json<ChatMessageDTO>(again)).id).toBe((await json<ChatMessageDTO>(first)).id);
+    // The same id from someone else is their own message.
+    expect((await send(friend.cookie, "Me too", id)).status).toBe(201);
+    expect(await ChatMessage.countDocuments()).toBe(2);
+    // Only the first send was published.
+    expect((trigger.mock.calls as Call[]).filter(([, event]) => event === EVENTS.chatMessage)).toHaveLength(2);
+  });
+
+  it(`keeps only the newest ${LIMITS.CHAT_MESSAGES_PER_FOLDER} messages of a list`, async () => {
+    const { owner, folder, send } = await setup();
+    const other = new mongoose.Types.ObjectId();
+    await ChatMessage.create({ folder: other, authorKey: "u:x", text: "other list" });
+    // Fill straight to the cap (fast), with increasing times; then send two through the route.
+    const start = Date.now() - 1_000_000;
+    await ChatMessage.insertMany(
+      Array.from({ length: LIMITS.CHAT_MESSAGES_PER_FOLDER }, (_, i) => ({
+        folder: folder.id,
+        authorKey: "u:x",
+        text: `old ${i}`,
+        createdAt: new Date(start + i * 1000),
+      }))
+    );
+    expect((await send(owner.cookie, "new 1")).status).toBe(201);
+    expect((await send(owner.cookie, "new 2")).status).toBe(201);
+
+    const left = await ChatMessage.find({ folder: folder.id }).sort({ createdAt: 1 }).lean();
+    expect(left).toHaveLength(LIMITS.CHAT_MESSAGES_PER_FOLDER);
+    expect(left[0]?.text).toBe("old 2");
+    expect(left.slice(-2).map((m) => m.text)).toEqual(["new 1", "new 2"]);
+    expect(await ChatMessage.countDocuments({ folder: other })).toBe(1);
+  });
+
+  it("rejects a malformed clientId", async () => {
+    const { owner, send } = await setup();
+    expect((await send(owner.cookie, "hi", "short")).status).toBe(400);
+    expect((await send(owner.cookie, "hi", { $gt: "" })).status).toBe(400);
     expect(await ChatMessage.countDocuments()).toBe(0);
   });
 
-  it("sends when 2+ people are here; each reader sees which messages are theirs", async () => {
+  it("each reader sees which messages are theirs", async () => {
     const { owner, friend, folder, here, send, read } = await setup();
     await here(owner.cookie);
     await here(friend.cookie);
@@ -220,12 +283,14 @@ describe("chat", () => {
     expect(JSON.stringify(await ChatMessage.find().lean())).not.toContain(GUEST_A);
   });
 
-  it("counts two guests as two people, but one guest in two tabs as one", async () => {
+  it("counts two guests as two people, but one guest in two tabs as one; a lone guest can write", async () => {
     const { guestHere, guestSend } = await setup();
     await guestHere(GUEST_A);
     await guestHere(GUEST_A);
-    expect((await guestSend(GUEST_A, "anyone?")).status).toBe(409);
+    expect((await guestSend(GUEST_A, "anyone?")).status).toBe(201);
     await guestHere(GUEST_B);
+    const { people } = await json<PresenceResponse>(await guestHere(GUEST_B));
+    expect(people).toHaveLength(2);
     expect((await guestSend(GUEST_A, "hi B")).status).toBe(201);
   });
 

@@ -2,7 +2,9 @@
 // the lg width keeps it clear of a list's chat button, which sits bottom-right.
 
 import Link from "next/link";
+import { Coffee } from "lucide-react";
 import CopyrightYear from "@/components/CopyrightYear";
+import { buyMeACoffeeUrl } from "@/lib/support";
 
 const LINKS = [
   { href: "/", label: "Lists" },
@@ -11,6 +13,7 @@ const LINKS = [
 ];
 
 export default function Footer() {
+  const coffeeUrl = buyMeACoffeeUrl();
   return (
     <footer className="mt-10 border-t border-border text-sm text-muted">
       <div className="mx-auto w-full max-w-3xl px-6 pt-6 pb-20 lg:pb-6">
@@ -25,6 +28,17 @@ export default function Footer() {
                 {link.label}
               </Link>
             ))}
+            {coffeeUrl && (
+              <a
+                href={coffeeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group inline-flex items-center gap-1.5 font-medium text-primary transition-colors hover:text-accent"
+              >
+                <Coffee className="size-4 transition-transform group-hover:-rotate-12" aria-hidden />
+                Buy me a coffee
+              </a>
+            )}
           </nav>
         </div>
         <p className="mt-5 border-t border-border pt-4 text-center text-xs sm:text-left">

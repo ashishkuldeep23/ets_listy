@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import mongoose, { type Types } from "mongoose";
-import { CHAT_MIN_PEOPLE } from "@/lib/constants";
 import { EVENTS } from "@/lib/channels";
 import { jsonError, readJson, readOptionalJson } from "@/lib/http";
 import { LIMITS } from "@/lib/limits";
@@ -115,9 +114,11 @@ export async function handleChatList(request: Request, folder: ChatFolder, me: C
 }
 
 /**
- * POST …/chat { text }: only while the sender and at least one other person
- * have the list open. The message goes live to members on the folder
- * channel, and as a toast notice to every member except the author.
+ * POST …/chat { text, clientId? }: anyone with access can write, even alone on
+ * the list (others read it when they open the chat). The message goes live to
+ * members on the folder channel, and as a toast notice to every member except
+ * the author. A clientId already used by me returns that message (200), so a
+ * send retried after going offline never shows up twice.
  */
 export async function handleChatPost(
   request: Request,
@@ -131,18 +132,33 @@ export async function handleChatPost(
   if (!result.ok) return jsonError(result.error, 400);
 
   const folderId = String(folder._id);
+  const { text, clientId } = result.value;
   // Sending counts as being here (the heartbeat may be a few seconds behind).
   touchPresence(folderId, me.key, asPerson(me));
-  if (activePeople(folderId).length < CHAT_MIN_PEOPLE) {
-    return jsonError(`Chat works when ${CHAT_MIN_PEOPLE} or more people have this list open`, 409);
+
+  const sentBefore = () =>
+    ChatMessage.findOne({ folder: folder._id, authorKey: me.key, clientId }).populate(AUTHOR_NAME).lean<ChatMessageDoc>();
+  if (clientId) {
+    const earlier = await sentBefore();
+    if (earlier) return Response.json(serializeChatMessage(earlier, me.key));
   }
 
-  const created = await ChatMessage.create({
-    folder: folder._id,
-    ...(me.userId ? { author: me.userId } : { guestName: me.name }),
-    authorKey: me.key,
-    text: result.value.text,
-  });
+  let created;
+  try {
+    created = await ChatMessage.create({
+      folder: folder._id,
+      ...(me.userId ? { author: me.userId } : { guestName: me.name }),
+      authorKey: me.key,
+      ...(clientId && { clientId }),
+      text,
+    });
+  } catch (err) {
+    // The same retry arrived twice at once: the other one won, answer with it.
+    const earlier = clientId && isDuplicateKey(err) ? await sentBefore() : null;
+    if (earlier) return Response.json(serializeChatMessage(earlier, me.key));
+    throw err;
+  }
+  await pruneChat(folder._id);
   const author = me.userId ? { _id: new mongoose.Types.ObjectId(me.userId), name: me.name } : null;
   const doc: ChatMessageDoc = { ...created.toObject(), author };
 
@@ -153,7 +169,7 @@ export async function handleChatPost(
     folderId,
     folderName: folder.name,
     authorName: me.name,
-    text: noticeText(result.value.text),
+    text: noticeText(text),
     createdAt: created.createdAt,
   };
   if (getPusher()) {
@@ -162,6 +178,23 @@ export async function handleChatPost(
   }
 
   return Response.json(serializeChatMessage(doc, me.key), { status: 201 });
+}
+
+/**
+ * Keeps only a list's newest CHAT_MESSAGES_PER_FOLDER messages, so one busy
+ * list can't grow without end. Runs after each new message (usually deletes one).
+ */
+export async function pruneChat(folderId: Types.ObjectId): Promise<void> {
+  const old = await ChatMessage.find({ folder: folderId })
+    .sort({ createdAt: -1, _id: -1 })
+    .skip(LIMITS.CHAT_MESSAGES_PER_FOLDER)
+    .select("_id")
+    .lean();
+  if (old.length) await ChatMessage.deleteMany({ _id: { $in: old.map((m) => m._id) } });
+}
+
+function isDuplicateKey(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && err.code === 11000;
 }
 
 /** The start of a message, for toasts. */

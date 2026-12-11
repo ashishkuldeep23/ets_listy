@@ -163,17 +163,23 @@ Sirf phase me divide kro aur prompts folder me phase vise features banane ke liy
 
 
 
-* Done progress on list also on groups, should only count for checklist on items. Mtlb jitne check wale itms hai utne ke liye hi bs. Agr zero checklist hai ush list me to hide kro progress ko aise hi group me bhi.⌛
+* Done progress on list also on groups, should only count for checklist on items. Mtlb jitne check wale itms hai utne ke liye hi bs. Agr zero checklist hai ush list me to hide kro progress ko aise hi group me bhi.✅
 
 
-* aur sbhi list pr share btn hona chahiye agr koi user invite se aya hai to waha bhi list ka visible only link dekhe ko mile jb share pr click kiya jaye. Aisa krne se jish user ko invite se add kiya gaya hai wo bhi age read-only link send kr payega ⌛
+* aur sbhi list pr share btn hona chahiye agr koi user invite se aya hai to waha bhi list ka visible only link dekhe ko mile jb share pr click kiya jaye. Aisa krne se jish user ko invite se add kiya gaya hai wo bhi age read-only link send kr payega ✅
 
 
 
 
 
 * improve chat system also activate offline chat system, also give a refresh btn in chat panel so user able to reload.
-chat sysem ko improve krna hoga ki single user bhi chat window ko open krke msg daal sake aur jb bhi koi list pr aye to chat window open krne pr ushe chat bhi dikhe agr ho to, aur 2nd or 3rd or more user bhi chat write kr sake. aur ek refresh ki btn do jish se chat window ko reload kiya ja ske aur latest msg get kiya ja ske.
+chat sysem ko improve krna hoga ki single user bhi chat window ko open krke msg daal sake aur jb bhi koi list pr aye to chat window open krne pr ushe chat bhi dikhe agr ho to, aur 2nd or 3rd or more user bhi chat write kr sake. aur ek refresh ki btn do jish se chat window ko reload kiya ja ske aur latest msg get kiya ja ske. ✅
+
+
+
+
+
+* In footer give a link buy coffe text. also tell me how i can setup this. 
 
 
 

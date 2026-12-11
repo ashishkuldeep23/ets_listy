@@ -30,8 +30,16 @@ describe("validateChatMessage", () => {
     ["blank", { text: " \n " }],
     ["number", { text: 1 }],
     ["too long", { text: "x".repeat(LIMITS.CHAT_MESSAGE_MAX + 1) }],
+    ["short clientId", { text: "hi", clientId: "abc" }],
+    ["clientId with odd characters", { text: "hi", clientId: "a/b+c=d".repeat(4) }],
+    ["number clientId", { text: "hi", clientId: 12345678901234567 }],
+    ["operator clientId", { text: "hi", clientId: { $gt: "" } }],
   ])("rejects %s", (_label, body) => {
     expect(validateChatMessage(body).ok).toBe(false);
+  });
+  it("keeps a well-formed clientId", () => {
+    const clientId = "AbC_-0123456789abcdef";
+    expect(validateChatMessage({ text: "hi", clientId })).toEqual({ ok: true, value: { text: "hi", clientId } });
   });
 });
 

@@ -41,6 +41,8 @@ export const LIMITS = {
   CHAT_MESSAGE_MAX: 1000,
   /** Messages loaded when the chat opens. */
   CHAT_HISTORY: 50,
+  /** Messages a list keeps: past this, the oldest are deleted as new ones arrive. */
+  CHAT_MESSAGES_PER_FOLDER: 150,
   /** People tracked per list (bounds memory if someone floods fake guest ids). */
   PRESENCE_PER_FOLDER: 100,
 
