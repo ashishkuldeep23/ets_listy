@@ -14,6 +14,8 @@
 // failures. What the server refuses is undone and reported in the header.
 // Offline: if the list was saved with "Save offline", shows that copy
 // (OfflineListView).
+// Pins: items and groups I pin come first (mine only; needs the server).
+// Deleted items go to Trash (/trash?list=<id>) and can be restored there.
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -28,6 +30,7 @@ import {
    LogOut,
    Palette,
    SearchX,
+   Trash2,
    Share2,
    ShoppingBasket,
    Users,
@@ -64,6 +67,7 @@ import {
    deleteOfflineItem,
    editOfflineItem,
    getOfflineList,
+   isLocalItemId,
    itemFields,
    itemsWithPending,
    renameOfflineGroup,
@@ -76,6 +80,7 @@ import {
 import { getCachedFolder } from "@/lib/offlineHome";
 import { whenOfflineReady } from "@/lib/offlineStore";
 import { requestSyncNow } from "@/lib/offlineSync";
+import { renameGroupState } from "@/lib/groupState";
 import { checklistProgress, computeTotals, groupItems } from "@/lib/totals";
 import type {
    FolderDTO,
@@ -83,6 +88,7 @@ import type {
    GroupRenamedEvent,
    ItemDTO,
    ItemListResponse,
+   ListPinsResponse,
    Result,
    SavedItemDTO,
    SessionUser,
@@ -92,6 +98,13 @@ import type {
 type LoadState = "loading" | "ready" | "notFound" | "error" | "offline";
 
 const LOAD_TRIES = 3;
+
+const NO_PINS: ListPinsResponse = { items: [], groups: [] };
+
+/** Pinned first, otherwise the order given (sort() is stable). */
+function pinnedFirst<T>(list: readonly T[], isPinned: (x: T) => boolean): T[] {
+   return [...list].sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)));
+}
 
 /** Same identity as the server uses for saved items: name + category, any case. */
 const savedKey = (name: string, category: string | null) =>
@@ -164,6 +177,8 @@ export default function FolderView() {
    } | null>(null);
    // Banner for things other people did (folder deleted, access removed).
    const [notice, setNotice] = useState("");
+   // What I pinned in this list. Loaded beside the list: if it fails, nothing is pinned.
+   const [pins, setPins] = useState<ListPinsResponse>(NO_PINS);
    // My saved items, only to show which items here are already bookmarked.
    const { savedItems, reload: reloadSaved } = useSavedItems("");
    const savedKeys = useMemo(
@@ -195,12 +210,23 @@ export default function FolderView() {
       const kept = getOfflineList(path)?.items;
       // In an effect on purpose: SaveOfflineButton's effect (a child, so it runs first) has saved any
       // newer state by now. A store listener could run before that and bring back older items.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (kept)
+         // eslint-disable-next-line react-hooks/set-state-in-effect
          setItems((prev) =>
             JSON.stringify(prev) === JSON.stringify(kept) ? prev : kept,
          );
    }, [offlineVersion, offlineReady, path]);
+
+   useEffect(() => {
+      if (!online) return;
+      let cancelled = false;
+      apiFetch<ListPinsResponse>(`/api/folders/${encodeURIComponent(id)}/pins`)
+         .then((p) => !cancelled && setPins(p))
+         .catch(() => {});
+      return () => {
+         cancelled = true;
+      };
+   }, [id, online]);
 
    // Runs again when the connection comes back (or on a retry from the offline view).
    useEffect(() => {
@@ -458,8 +484,46 @@ export default function FolderView() {
    // `from: null` names the "Ungrouped" items: they all move into group `to`.
    const renameGroup = async (from: string | null, to: string | null) => {
       ensureCopy();
-      return queued(renameOfflineGroup(path, from, to));
+      const ok = queued(renameOfflineGroup(path, from, to));
+      // A closed group stays closed under its new name, and my pin follows it (the server moves it too).
+      if (ok && from !== null && to !== null) {
+         renameGroupState(path, from, to);
+         setPins((p) => ({
+            ...p,
+            groups: p.groups.includes(from)
+               ? [...new Set([...p.groups.filter((g) => g !== from), to])]
+               : p.groups,
+         }));
+      }
+      return ok;
    };
+
+   // Shows at once; put back if the server says no.
+   async function togglePin(kind: "item" | "group", key: string) {
+      const field = kind === "item" ? "items" : "groups";
+      const pinned = !pins[field].includes(key);
+      const flip = (on: boolean) =>
+         setPins((p) => ({
+            ...p,
+            [field]: on ? [...p[field], key] : p[field].filter((k) => k !== key),
+         }));
+      setError("");
+      flip(pinned);
+      try {
+         const res = await apiFetch<ListPinsResponse>(
+            `/api/folders/${encodeURIComponent(id)}/pins`,
+            { method: "POST", body: JSON.stringify({ [kind]: key, pinned }) },
+         );
+         setPins(res);
+      } catch (err) {
+         flip(!pinned);
+         setError(
+            err instanceof ApiError
+               ? err.message
+               : "Couldn't reach the server. Please try again.",
+         );
+      }
+   }
 
    // The server moves the list to "completed" once every item is done; mirror
    // it here so it shows at once, even without live updates.
@@ -487,7 +551,8 @@ export default function FolderView() {
       setTick(item, { done: !item.notFound, notFound: !item.notFound });
 
    function deleteItem(item: ItemDTO) {
-      if (!confirm(`Delete "${item.name}"?`)) return;
+      if (!confirm(`Delete "${item.name}"? You can restore it from Trash for 30 days.`))
+         return;
       ensureCopy();
       setError("");
       completeIfAllDone(deleteOfflineItem(path, item.id));
@@ -530,7 +595,17 @@ export default function FolderView() {
 
    const progress = checklistProgress(shown);
    const totals = computeTotals(shown);
-   const sections = groupItems(shown);
+   // Pinned groups first, and pinned items first inside each group.
+   const pinnedItems = new Set(pins.items);
+   const pinnedGroups = new Set(pins.groups);
+   const sections = pinnedFirst(groupItems(shown), ([key]) =>
+      pinnedGroups.has(key),
+   ).map(
+      ([key, list]) =>
+         [key, pinnedFirst(list, (i) => pinnedItems.has(i.id))] as const,
+   );
+   // Pins live on the server: no pin buttons offline, or on an item not sent yet.
+   const canPin = online && state === "ready";
 
    return (
       // Bottom padding keeps the last card clear of the chat button.
@@ -568,6 +643,15 @@ export default function FolderView() {
                   font={folder.font}
                   items={shown}
                />
+               {folder.canEdit && (
+                  <Link
+                     href={`/trash?list=${encodeURIComponent(folder.id)}`}
+                     className="btn-secondary text-sm"
+                     title="Deleted items (Trash)">
+                     <Trash2 className="icon-nudge" aria-hidden />
+                     <span className="sr-only">Deleted items (Trash)</span>
+                  </Link>
+               )}
                {folder.canManage && !showStyle && (
                   <button
                      onClick={() => setShowStyle(true)}
@@ -700,6 +784,13 @@ export default function FolderView() {
                      {...checklistProgress(sectionItems)}
                      canEdit={folder.canEdit}
                      groups={groups}
+                     stateKey={path}
+                     pinned={pinnedGroups.has(key)}
+                     onPin={
+                        canPin && key
+                           ? () => void togglePin("group", key)
+                           : undefined
+                     }
                      onRename={(to) => renameGroup(key || null, to)}>
                      {sectionItems.map((item) => (
                         <ItemRow
@@ -718,6 +809,12 @@ export default function FolderView() {
                            saved={savedKeys.has(
                               savedKey(item.name, item.category),
                            )}
+                           pinned={pinnedItems.has(item.id)}
+                           onPin={
+                              canPin && !isLocalItemId(item.id)
+                                 ? () => void togglePin("item", item.id)
+                                 : undefined
+                           }
                         />
                      ))}
                   </GroupSection>

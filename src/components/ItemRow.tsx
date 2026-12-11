@@ -1,7 +1,8 @@
 "use client";
 
 // One item in a folder: "not found" mark, tick box, details, edit / delete,
-// and a bookmark to save it to my profile (e.g. from a list someone shared with me).
+// a bookmark to save it to my profile (e.g. from a list someone shared with me),
+// and a pin that keeps it at the top of its group (for me only).
 // Tapping the item's name ticks it too (it is the tick box's label).
 // An item with its checklist turned off has no tick box (and no "not found"):
 // a dot stands in its place, and it stays "not done" in the progress.
@@ -16,6 +17,7 @@ import {
    LoaderCircle,
    PackageX,
    Pencil,
+   Pin,
    Tag,
    Trash2,
    UserCheck,
@@ -41,6 +43,10 @@ interface ItemRowProps {
    onSaveToProfile?: () => Promise<boolean>;
    /** Already in my saved items (same name + category). */
    saved?: boolean;
+   /** I pinned it (shown first in its group). */
+   pinned?: boolean;
+   /** Pins / unpins it for me. Left out: no pin button. */
+   onPin?: () => void;
 }
 
 export default function ItemRow({
@@ -54,6 +60,8 @@ export default function ItemRow({
    onDelete,
    onSaveToProfile,
    saved = false,
+   pinned = false,
+   onPin,
 }: ItemRowProps) {
    const [editing, setEditing] = useState(false);
    const checkboxId = useId();
@@ -176,8 +184,22 @@ export default function ItemRow({
             </div>
          </div>
 
-         {(canEdit || onSaveToProfile || showNotFound) && (
+         {(canEdit || onSaveToProfile || showNotFound || onPin) && (
             <div className="flex justify-end shrink-0 gap-3 text-sm">
+               {onPin && (
+                  <button
+                     onClick={onPin}
+                     className={`link ${pinned ? "text-primary hover:text-primary-hover" : "text-muted"}`}
+                     title={pinned ? "Unpin" : "Pin to top"}
+                     aria-pressed={pinned}>
+                     {pinned ? (
+                        <Pin className="size-4 animate-pop fill-primary" aria-hidden />
+                     ) : (
+                        <Pin className="icon-nudge" aria-hidden />
+                     )}
+                     <span className="sr-only">{pinned ? "Unpin" : "Pin to top"}</span>
+                  </button>
+               )}
                {/* "Couldn't get it": a red cross, also a real checkbox. It counts as done so nothing is left hanging. */}
                {onSaveToProfile && (
                   <button

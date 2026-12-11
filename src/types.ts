@@ -315,3 +315,40 @@ export interface ChatNoticeEvent {
 export interface ChatNoticeResponse {
   notices: ChatNoticeEvent[];
 }
+
+/** GET /api/folders/:id/pins: what I pinned inside this list (pins are mine only). */
+export interface ListPinsResponse {
+  /** Item ids. */
+  items: string[];
+  /** Group names. */
+  groups: string[];
+}
+
+/** One deleted list or item in Trash. */
+export interface TrashEntryDTO {
+  id: string;
+  kind: "list" | "item";
+  /** The list's or the item's name. */
+  name: string;
+  /** The list it is (or was) in. */
+  listId: string;
+  listName: string;
+  /** Items inside a deleted list; 1 for an item. */
+  itemCount: number;
+  /** Who deleted it, by name only. */
+  deletedBy: UserRef | null;
+  deletedAt: string | Date;
+  /** After this it is deleted for good. */
+  expiresAt: string | Date;
+}
+
+/** GET /api/trash */
+export interface TrashListResponse {
+  entries: TrashEntryDTO[];
+}
+
+/** POST /api/trash/:id/restore */
+export interface TrashRestoreResponse {
+  kind: "list" | "item";
+  listId: string;
+}

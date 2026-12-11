@@ -203,6 +203,7 @@ export default function PublicListView({ token }: { token: string }) {
               name={key || null}
               {...checklistProgress(sectionItems)}
               canEdit={false}
+              stateKey={`/share/${token}`}
               onRename={cannotRename}
             >
               {sectionItems.map((item) => (

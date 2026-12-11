@@ -6,6 +6,7 @@ import { validateSharePermissions } from "@/lib/validators";
 import { jsonError, readJson, serverError } from "@/lib/http";
 import { Share, mergePermissions } from "@/models/Share";
 import { User } from "@/models/User";
+import { ListPin } from "@/models/ListPin";
 import { publishFolderAccess, publishFolderEvent } from "@/lib/realtime";
 import { EVENTS } from "@/lib/channels";
 import type { ShareListResponse } from "@/types";
@@ -68,6 +69,7 @@ export async function DELETE(request: Request, ctx: Ctx): Promise<Response> {
     if (deletedCount === 0) return jsonError(NOT_FOUND, 404);
     // They can't see it any more, so their pin of it goes too.
     await User.updateOne({ _id: userId }, { $pull: { pinnedFolders: access.folder._id } });
+    await ListPin.deleteMany({ user: userId, folder: access.folder._id });
     await publishFolderEvent(id, EVENTS.accessChanged, { userId });
     await publishFolderAccess(userId, id, true);
     return new Response(null, { status: 204 });

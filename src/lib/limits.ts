@@ -21,6 +21,12 @@ export const LIMITS = {
   FOLDERS_PER_USER: 200,
   /** Lists one user can pin to the top of their home page. */
   PINS_PER_USER: 50,
+  /** Items + groups one user can pin inside one list (pins are per user). */
+  LIST_PINS_PER_LIST: 100,
+  /** Deleted lists and items stay in Trash this long, then are gone for good. */
+  TRASH_DAYS: 30,
+  /** Trash entries shown at once (newest first). */
+  TRASH_LIST: 300,
 
   ITEM_NAME_MAX: 100,
   ITEM_CATEGORY_MAX: 40,

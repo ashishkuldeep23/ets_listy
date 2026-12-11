@@ -389,6 +389,34 @@ export function validateRenameGroup(body: unknown): Result<RenameGroupInput> {
   return { ok: true, value: { from: from.value ?? null, to: to.value ?? null } };
 }
 
+/* ---------- pins inside a list ---------- */
+
+export interface ListPinInput {
+  kind: "item" | "group";
+  /** Item id, or group name. */
+  key: string;
+  pinned: boolean;
+}
+
+const OBJECT_ID_RE = /^[a-f0-9]{24}$/i;
+
+/** Body for POST /api/folders/:id/pins: { item: id, pinned } or { group: name, pinned }. */
+export function validateListPin(body: unknown): Result<ListPinInput> {
+  if (!isPlainObject(body)) return fail("body must be a JSON object");
+  if (typeof body.pinned !== "boolean") return fail("pinned must be true or false");
+  const pinned = body.pinned;
+  if ((body.item === undefined) === (body.group === undefined)) return fail("Send either item or group");
+  if (body.item !== undefined) {
+    if (typeof body.item !== "string" || !OBJECT_ID_RE.test(body.item)) return fail("item is not valid");
+    return { ok: true, value: { kind: "item", key: body.item.toLowerCase(), pinned } };
+  }
+  if (typeof body.group !== "string") return fail("group must be a string");
+  const group = body.group.trim();
+  if (!group) return fail("group is required");
+  if (group.length > LIMITS.ITEM_GROUP_MAX) return fail(`group must be at most ${LIMITS.ITEM_GROUP_MAX} characters`);
+  return { ok: true, value: { kind: "group", key: group, pinned } };
+}
+
 /* ---------- saved items ---------- */
 
 /** Saved items have the same fields as items, except `group` (that belongs to a folder). */

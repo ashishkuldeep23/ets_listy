@@ -8,6 +8,7 @@ import { itemExistsMessage, itemNameTaken } from "@/lib/duplicates";
 import { validateUpdateItem, withPriceUnitRule } from "@/lib/validators";
 import { serializeFolder } from "@/models/Folder";
 import { jsonError, readJson, serverError } from "@/lib/http";
+import { trashItem } from "@/lib/trash";
 import { Item, DONE_BY_NAME, serializeItem, type ItemDoc } from "@/models/Item";
 
 // Edit or delete one item. Both need canEdit on the folder, and the item
@@ -77,7 +78,7 @@ export async function PATCH(request: Request, ctx: Ctx): Promise<Response> {
   }
 }
 
-// DELETE /api/folders/:id/items/:itemId
+// DELETE /api/folders/:id/items/:itemId: moves the item to Trash (restorable for LIMITS.TRASH_DAYS).
 export async function DELETE(request: Request, ctx: Ctx): Promise<Response> {
   try {
     const user = await requireUser(request);
@@ -88,9 +89,7 @@ export async function DELETE(request: Request, ctx: Ctx): Promise<Response> {
     if (!access) return jsonError(NOT_FOUND, 404);
     if (!access.canEdit) return jsonError("You can't delete items in this list", 403);
 
-    if (!mongoose.isValidObjectId(itemId)) return jsonError(NOT_FOUND, 404);
-    const { deletedCount } = await Item.deleteOne({ _id: itemId, folder: access.folder._id });
-    if (deletedCount === 0) return jsonError(NOT_FOUND, 404);
+    if (!(await trashItem(access.folder, itemId, user.id))) return jsonError(NOT_FOUND, 404);
     await publishFolderEvent(id, EVENTS.itemDeleted, { itemId }, getSocketId(request));
     // Everything done → the list moves to "completed" (sent to everyone, me included).
     const completed = await completeFolderIfAllDone(access.folder._id);

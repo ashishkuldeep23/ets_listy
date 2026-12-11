@@ -87,14 +87,17 @@ src/
     api/auth/google/route.ts, google/callback/route.ts # Google login (state cookie, then session)
     api/auth/password/route.ts # GET status, POST { newPassword, currentPassword? } (logged in; off when Google-only)
     api/folders/route.ts     # GET ?scope=mine|shared&status= (+ counts, perms, progress, my reminder), POST create
-    api/folders/[id]/route.ts # GET (+ canCheck/canEdit/canManage), PATCH { name?, status?, background?, font? } (canManage), DELETE (+ its items, pins)
+    api/folders/[id]/route.ts # GET (+ canCheck/canEdit/canManage), PATCH { name?, status?, background?, font? } (canManage), DELETE (→ Trash, with its items, people, link, chat, pins)
     api/folders/[id]/reminder/route.ts           # GET, PUT { remindAt }, DELETE: MY reminder (any member)
     api/folders/[id]/pin/route.ts                # PUT / DELETE: pin for ME (any member; User.pinnedFolders, cap PINS_PER_USER)
+    api/folders/[id]/pins/route.ts               # GET, POST { item | group, pinned }: items/groups I pinned inside a list (any member; ListPin, mine only)
+    api/trash/route.ts                           # GET ?list= (my deleted lists + deleted items of lists I can edit), DELETE = empty (for good)
+    api/trash/[id]/route.ts, [id]/restore/route.ts # DELETE for good / POST restore (list: owner; item: canEdit; else 404)
     api/auth/demo/route.ts                       # POST: log into the shared demo account (off unless DEMO_LOGIN_EMAIL)
     api/push/subscription/route.ts               # POST, DELETE { endpoint }: this device's notifications
     api/cron/reminders/route.ts                  # GET: sends due reminders (Bearer CRON_SECRET, not a user)
     api/folders/[id]/items/route.ts              # GET items + counts, POST (canEdit)
-    api/folders/[id]/items/[itemId]/route.ts     # PATCH, DELETE (canEdit)
+    api/folders/[id]/items/[itemId]/route.ts     # PATCH, DELETE → Trash (canEdit)
     api/folders/[id]/items/[itemId]/toggle/route.ts # POST { done } (canCheck)
     api/folders/[id]/groups/rename/route.ts      # POST { from, to } (canEdit); from: null = name the ungrouped items
     api/folders/[id]/shares/route.ts             # GET, POST { email, canCheck, canEdit } (canManage)
@@ -118,6 +121,7 @@ src/
     api/saved-items/[id]/route.ts                # PATCH (409 on duplicate), DELETE
     api/users/search/route.ts                    # GET ?q= (name/email prefix, max 8, not me; invite box)
     profile/page.tsx         # my profile + saved items (components/ProfileView.tsx)
+    trash/page.tsx           # Trash: restore / delete for good (components/TrashView.tsx); ?list= = one list
   components/
     Header.tsx               # top bar: avatar + first name (→ profile), Logout, ChatToasts
     Footer.tsx               # bottom of every page (root layout): brand, links, "Buy me a coffee" (BUY_ME_A_COFFEE_URL, lib/support.ts), copyright (CopyrightYear.tsx: year, browser only)
@@ -142,7 +146,8 @@ src/
     ItemForm.tsx             # add / edit item (name required, rest optional); "Check on" = checklist (tick box), default on;
                              #   off: no tick box, left out of progress (toggle routes answer 400); saved items keep it too
     ItemRow.tsx              # one item: tick, details, edit, delete
-    GroupSection.tsx         # collapsible group of items + rename
+    GroupSection.tsx         # collapsible group of items + rename + pin; open/closed remembered per device (lib/groupState.ts)
+    TrashView.tsx            # Trash page body: deleted lists + items, days left, Restore / Delete forever / Empty trash
     Combobox.tsx             # input + suggestion dropdown (groups, price units, people)
     SavedItemPicker.tsx      # "Add from saved" panel (Add / Edit & add)
     SharePanel.tsx           # owner: share by email, people + permissions
@@ -184,6 +189,10 @@ src/
     demo.ts        # getDemoAccount(), isDemoEmail(), findOrCreateDemoUser()
     apiClient.ts   # apiFetch<T>() + ApiError: browser fetch wrapper, use for all UI calls
     items.ts       # toItemUpdate() (null → $unset), countItems(), countItemsByFolder()
+    trash.ts       # trashFolder() / trashItem() (snapshot into TrashEntry, then delete), restoreList() / restoreItem()
+                   #   (same ids back; 409 if the name is taken), visibleTrashFilter(), canHandleEntry(), purgeEntries()
+    listPins.ts    # getListPins(), setListPin() (cap LIST_PINS_PER_LIST), moveGroupPins() on group rename
+    groupState.ts  # browser: closed groups per list path in localStorage (cleared on logout)
     format.ts      # formatRupees()
     channels.ts    # Pusher channel + event names (shared by server and browser)
     realtime.ts    # server: publishFolderEvent / publishUserEvent / publishFolderProgress /
@@ -221,7 +230,9 @@ src/
     Feedback.ts    # soft deleted: every query filters with NOT_DELETED; author id never sent (`mine` flag only)
     Reminder.ts    # one per user + list; sentAt null until sent
     PushSubscription.ts # a device that gets my notifications; endpoint unique, moves to whoever logs in there
-    ChatMessage.ts # list chat message; authorKey (never sent) marks "mine"; deleted with the folder
+    ChatMessage.ts # list chat message; authorKey (never sent) marks "mine"; goes to Trash with the folder
+    TrashEntry.ts  # a deleted list or item: raw snapshot in `data` (select:false, never sent); TTL on expiresAt (TRASH_DAYS)
+    ListPin.ts     # an item or group I pinned in a list (user + folder + kind + key, unique)
   test/
     setup.ts       # setupTestDb(), makeRequest(), routeCtx(), json<T>(), createUserAndCookie()
     memoryStorage.ts # in-memory localStorage for offline tests

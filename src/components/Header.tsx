@@ -18,6 +18,7 @@ import LiveDot from "@/components/LiveDot";
 import OfflineStatus from "@/components/OfflineStatus";
 import { ME_UPDATED_EVENT } from "@/lib/constants";
 import { claimOfflineData, clearOfflineLists } from "@/lib/offlineLists";
+import { clearGroupState } from "@/lib/groupState";
 import { whenOfflineReady } from "@/lib/offlineStore";
 import { clearOfflineCache, pendingChangeCount } from "@/lib/offlineSync";
 import { disablePush } from "@/lib/pushClient";
@@ -77,6 +78,7 @@ export default function Header({ allowGuest = false }: { allowGuest?: boolean })
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     // Lists saved for offline use stay on the device otherwise; the next person here shouldn't see them.
     clearOfflineLists();
+    clearGroupState();
     await clearOfflineCache().catch(() => {});
     router.replace("/login");
     router.refresh();

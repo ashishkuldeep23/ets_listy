@@ -19,6 +19,8 @@
 // of every list, so all of them open offline.
 // Pins are mine only (any list I can see): pinned cards come first, and the
 // "Pinned" chip (?status=pinned) shows just them. Pinning needs the server.
+// A new list opens at once (in place, then on its own page once the server has it).
+// Deleted lists go to Trash (/trash) for 30 days.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -340,8 +342,11 @@ export default function FolderList() {
     setName("");
     // Queued writes need the stored data to be read first.
     await whenOfflineReady();
-    createOfflineList(typed);
+    const list = createOfflineList(typed);
     requestSyncNow();
+    // Open it now. Once it reaches the server, the sync listener above swaps ?list= to its real
+    // page and the effect above goes there; offline it simply stays open here.
+    setParam("list", list.path);
   }
 
   // Sending a change drops it from the queue: `data` must already show it by then.
@@ -406,7 +411,9 @@ export default function FolderList() {
       if (!confirm(`Delete "${local.name}"? It was made offline and isn't saved anywhere else.`)) return;
       removeOfflineList(local.path);
     } else {
-      const warning = offline ? "It will be deleted when you're back online." : "This cannot be undone.";
+      const warning = offline
+        ? "It will be deleted when you're back online. You can restore it from Trash for 30 days."
+        : "You can restore it from Trash for 30 days.";
       if (!confirm(`Delete "${folder.name}"? ${warning}`)) return;
       queueFolderChange(folder.id, { deleted: true });
       removeOfflineList(`/folders/${folder.id}`);
@@ -430,10 +437,16 @@ export default function FolderList() {
 
   return (
     <div>
-      <h1 className="mb-6 flex items-center gap-2 text-2xl font-semibold">
-        <LayoutList className="size-6 text-primary" aria-hidden />
-        Your lists
-      </h1>
+      <div className="mb-6 flex items-center gap-2">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <LayoutList className="size-6 text-primary" aria-hidden />
+          Your lists
+        </h1>
+        <Link href="/trash" className="link ml-auto text-sm" title="Deleted lists and items">
+          <Trash2 className="icon-nudge" aria-hidden />
+          Trash
+        </Link>
+      </div>
 
       {offline && (
         <div className="card mb-6 flex animate-fade-up items-start gap-3 border-primary/40">

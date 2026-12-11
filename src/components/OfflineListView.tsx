@@ -35,6 +35,7 @@ import {
   setOfflineTick,
 } from "@/lib/offlineLists";
 import { checklistProgress, computeTotals, groupItems } from "@/lib/totals";
+import { renameGroupState } from "@/lib/groupState";
 import type { ItemDTO, Result, SavedItemDTO } from "@/types";
 import ListChat from "@/components/ListChat";
 import { usePresence } from "@/hooks/usePresence";
@@ -101,7 +102,12 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
   }
   const addFromSaved = async (saved: SavedItemDTO, group: string | null) =>
     show(addOfflineItem(path, itemFields({ ...saved, group })));
-  const renameGroup = async (from: string | null, to: string | null) => show(renameOfflineGroup(path, from, to));
+  const renameGroup = async (from: string | null, to: string | null) => {
+    const ok = show(renameOfflineGroup(path, from, to));
+    // A closed group stays closed under its new name.
+    if (ok && from !== null && to !== null) renameGroupState(path, from, to);
+    return ok;
+  };
   const saveItem = async (item: ItemDTO, values: ItemFormValues) => show(editOfflineItem(path, item.id, itemFields(values)));
 
   function deleteItem(item: ItemDTO) {
@@ -210,6 +216,7 @@ export default function OfflineListView({ path, onRetry, onBack }: OfflineListVi
               {...checklistProgress(sectionItems)}
               canEdit={list.canEdit}
               groups={groups}
+              stateKey={path}
               onRename={(to) => renameGroup(key || null, to)}
             >
               {sectionItems.map((item) => (
